@@ -8,6 +8,7 @@ import { startMerge } from './lib/merge/client';
 import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
 import { parseDataFile } from './lib/data/file';
 import {
+  clearAllSaved,
   createDataFile,
   deleteDataFile,
   deleteTemplate,
@@ -19,7 +20,14 @@ import {
   type StoredDataFile,
   type StoredTemplate,
 } from './lib/storage/repositories';
-import { migrateLocalStorageDataFiles, migrateLocalStorageTemplates } from './lib/storage/migrate';
+import {
+  clearLegacyStorage,
+  migrateLocalStorageDataFiles,
+  migrateLocalStorageTemplates,
+} from './lib/storage/migrate';
+import { isSessionOnly, setSessionOnly } from './lib/storage/session';
+import { templateFile } from './lib/storage/exportTemplate';
+import { UndoSlot } from './lib/storage/undo';
 
 // Types
 interface ValidationResult {
@@ -34,6 +42,12 @@ interface GeneratedDoc {
   previewText: string;
   issues: MergeIssue[];
 }
+
+type PendingDelete = { kind: 'template' | 'dataFile'; id: string; name: string };
+
+type DeletedRecord =
+  | { kind: 'template'; record: StoredTemplate; persisted: boolean }
+  | { kind: 'dataFile'; record: StoredDataFile; persisted: boolean };
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -102,6 +116,13 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [templateSearch, setTemplateSearch] = useState('');
   const [dataSearch, setDataSearch] = useState('');
   const [fileNamePattern, setFileNamePattern] = useState('{{Name}}_{{Index}}');
+  const [sessionOnly, setSessionOnlyState] = useState(() => isSessionOnly());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [undoToast, setUndoToast] = useState<string | null>(null);
+  const undos = useRef<UndoSlot<DeletedRecord> | null>(null);
+  if (!undos.current) undos.current = new UndoSlot(() => setUndoToast(null));
   const isDarkMode = darkMode ?? false;
 
   // Load saved work on mount. Templates and data files both live in IndexedDB.
@@ -132,6 +153,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // A dialog is open, so the page shortcuts stay out of the way.
+      if (pendingDelete || settingsOpen) return;
       if (e.ctrlKey || e.metaKey) {
         switch (e.key) {
           case '1':
@@ -165,7 +188,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [templateId, dataFileId, step, onNavigate, onToggleDarkMode]);
+  }, [templateId, dataFileId, step, onNavigate, onToggleDarkMode, pendingDelete, settingsOpen]);
 
   // Handlers
   const loadTemplateFile = useCallback(async (f: File) => {
@@ -249,11 +272,13 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       bytes: file,
     };
 
-    try {
-      await putTemplate(newTemplate);
-    } catch (error) {
-      setStorageError(toUserMessage(error));
-      return;
+    if (!sessionOnly) {
+      try {
+        await putTemplate(newTemplate);
+      } catch (error) {
+        setStorageError(toUserMessage(error));
+        return;
+      }
     }
 
     setTemplates([newTemplate, ...templates]);
@@ -282,11 +307,13 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       placeholderNames: editPlaceholders.split(',').map(p => p.trim()).filter(p => p),
     };
 
-    try {
-      await putTemplate(updated);
-    } catch (error) {
-      setStorageError(toUserMessage(error));
-      return;
+    if (!sessionOnly) {
+      try {
+        await putTemplate(updated);
+      } catch (error) {
+        setStorageError(toUserMessage(error));
+        return;
+      }
     }
 
     setTemplates(templates.map(t => t.id === editingTemplateId ? updated : t));
@@ -295,17 +322,129 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     setEditPlaceholders('');
   };
 
-  const handleDeleteTemplate = async (id: string) => {
+  const requestDeleteTemplate = (id: string) => {
+    const template = templates.find(t => t.id === id);
+    if (template) setPendingDelete({ kind: 'template', id, name: template.name });
+  };
+
+  const requestDeleteDataFile = (id: string) => {
+    const target = dataFiles.find(f => f.id === id);
+    if (target) setPendingDelete({ kind: 'dataFile', id, name: target.name });
+  };
+
+  /** Delete after the confirm dialog. The item waits 5 seconds in the undo slot. */
+  const confirmDelete = async () => {
+    const target = pendingDelete;
+    if (!target) return;
+    setPendingDelete(null);
+    setStorageError(null);
+
+    if (target.kind === 'template') {
+      const record = templates.find(t => t.id === target.id);
+      if (!record) return;
+      if (!sessionOnly) {
+        try {
+          await deleteTemplate(record.id);
+        } catch (error) {
+          setStorageError(toUserMessage(error));
+          return;
+        }
+      }
+      setTemplates(prev => prev.filter(t => t.id !== record.id));
+      if (templateId === record.id) setTemplateId(null);
+      undos.current?.hold({ kind: 'template', record, persisted: !sessionOnly });
+    } else {
+      const record = dataFiles.find(f => f.id === target.id);
+      if (!record) return;
+      if (!sessionOnly) {
+        try {
+          await deleteDataFile(record.id);
+        } catch (error) {
+          setStorageError(toUserMessage(error));
+          return;
+        }
+      }
+      setDataFiles(prev => prev.filter(f => f.id !== record.id));
+      if (dataFileId === record.id) setDataFileId(null);
+      undos.current?.hold({ kind: 'dataFile', record, persisted: !sessionOnly });
+    }
+
+    setUndoToast(`Deleted "${target.name}".`);
+  };
+
+  const undoDelete = async () => {
+    const held = undos.current?.take() ?? null;
+    setUndoToast(null);
+    if (!held) return;
+    setStorageError(null);
+
+    if (held.persisted) {
+      try {
+        if (held.kind === 'template') await putTemplate(held.record);
+        else await putDataFile(held.record);
+      } catch (error) {
+        setStorageError(toUserMessage(error));
+        return;
+      }
+    }
+
+    if (held.kind === 'template') {
+      const record = held.record;
+      setTemplates(prev =>
+        [record, ...prev.filter(t => t.id !== record.id)].sort((a, b) => b.createdAt - a.createdAt),
+      );
+    } else {
+      const record = held.record;
+      setDataFiles(prev =>
+        [record, ...prev.filter(f => f.id !== record.id)].sort((a, b) => b.createdAt - a.createdAt),
+      );
+    }
+  };
+
+  const toggleSessionOnly = (next: boolean) => {
+    setSessionOnly(next);
+    setSessionOnlyState(next);
+  };
+
+  const deleteAllData = async () => {
     setStorageError(null);
     try {
-      await deleteTemplate(id);
+      await clearAllSaved();
+      clearLegacyStorage();
     } catch (error) {
       setStorageError(toUserMessage(error));
       return;
     }
 
-    setTemplates(templates.filter(t => t.id !== id));
-    if (templateId === id) setTemplateId(null);
+    undos.current?.clear();
+    setUndoToast(null);
+    setTemplates([]);
+    setDataFiles([]);
+    setTemplateId(null);
+    setDataFileId(null);
+    setDocs([]);
+    setValidation(null);
+    setMergeReport(null);
+    setEditingTemplateId(null);
+    setSettingsOpen(false);
+    setConfirmDeleteAll(false);
+    setStep(1);
+  };
+
+  const handleExportTemplate = (template: StoredTemplate) => {
+    try {
+      const { fileName, blob } = templateFile(template);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      setStorageError('The saved template could not be read. Upload it again.');
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -325,29 +464,18 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       createdAt: Date.now(),
     });
 
-    try {
-      await putDataFile(newDataFile);
-    } catch (error) {
-      // Keep the parsed rows on screen, so the user can try again or export them.
-      setStorageError(toUserMessage(error));
-      return;
+    if (!sessionOnly) {
+      try {
+        await putDataFile(newDataFile);
+      } catch (error) {
+        // Keep the parsed rows on screen, so the user can try again or export them.
+        setStorageError(toUserMessage(error));
+        return;
+      }
     }
 
     setDataFiles([newDataFile, ...dataFiles]);
     setParsedData(null);
-  };
-
-  const handleDeleteDataFile = async (id: string) => {
-    setStorageError(null);
-    try {
-      await deleteDataFile(id);
-    } catch (error) {
-      setStorageError(toUserMessage(error));
-      return;
-    }
-
-    setDataFiles(dataFiles.filter(f => f.id !== id));
-    if (dataFileId === id) setDataFileId(null);
   };
 
   const handleGenerate = async () => {
@@ -365,7 +493,9 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
 
     let rows: Record<string, string>[];
     try {
-      rows = (await readDataFile(dataFile.id)) ?? [];
+      // A session-only file is not in the database, so use the copy in memory.
+      rows = (await readDataFile(dataFile.id)) ??
+        (JSON.parse(await dataFile.rows.text()) as Record<string, string>[]);
     } catch (error) {
       setStorageError(toUserMessage(error));
       return;
@@ -466,6 +596,17 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
           </div>
           <div className="flex items-center gap-4">
             <button
+              onClick={() => setSettingsOpen(true)}
+              className="p-2 rounded-xl hover:bg-gray-100 transition-colors"
+              title="Settings"
+              aria-label="Settings"
+            >
+              <svg className="w-5 h-5 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </button>
+            <button
               onClick={onToggleDarkMode}
               className="p-2 rounded-xl hover:bg-gray-100 transition-colors"
               title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -533,6 +674,12 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       {/* Content */}
       <div className="max-w-4xl mx-auto px-6 pb-20">
         <div className="bg-white rounded-3xl shadow-[0_2px_20px_-4px_rgba(0,0,0,0.08)] p-8 md:p-12">
+
+          {sessionOnly && (
+            <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+              Session only is on. Saved files stay in this tab and are gone after a reload.
+            </div>
+          )}
 
           {mergeError && (
             <div role="alert" className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -657,13 +804,19 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                             </div>
                             <div className="flex gap-2">
                               <button
+                                onClick={(e) => { e.stopPropagation(); handleExportTemplate(t); }}
+                                className={`text-sm ${templateId === t.id ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-blue-500'}`}
+                              >
+                                Export
+                              </button>
+                              <button
                                 onClick={(e) => { e.stopPropagation(); handleEditTemplate(t.id); }}
                                 className={`text-sm ${templateId === t.id ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-blue-500'}`}
                               >
                                 Edit
                               </button>
                               <button
-                                onClick={(e) => { e.stopPropagation(); handleDeleteTemplate(t.id); }}
+                                onClick={(e) => { e.stopPropagation(); requestDeleteTemplate(t.id); }}
                                 className={`text-sm ${templateId === t.id ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-red-500'}`}
                               >
                                 Delete
@@ -808,7 +961,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                               </p>
                             </div>
                             <button
-                              onClick={(e) => { e.stopPropagation(); handleDeleteDataFile(f.id); }}
+                              onClick={(e) => { e.stopPropagation(); requestDeleteDataFile(f.id); }}
                               className={`text-sm ${dataFileId === f.id ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-red-500'}`}
                             >
                               Delete
@@ -1056,6 +1209,107 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
           )}
         </div>
       </div>
+
+      {pendingDelete && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+          <div className="bg-white rounded-3xl p-6 w-full max-w-md">
+            <h3 id="delete-title" className="text-xl font-semibold text-gray-900 mb-2">
+              Delete this {pendingDelete.kind === 'template' ? 'template' : 'data file'}?
+            </h3>
+            <p className="text-sm text-gray-500 mb-6">
+              {`"${pendingDelete.name}" will be removed from this browser. You can undo this for 5 seconds.`}
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setPendingDelete(null)}
+                className="flex-1 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDelete}
+                className="flex-1 py-3 bg-red-600 text-white rounded-xl font-medium hover:bg-red-700 transition-all"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {undoToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 bg-gray-900 text-white rounded-2xl px-5 py-3 shadow-xl"
+        >
+          <span className="text-sm">{undoToast}</span>
+          <button onClick={undoDelete} className="text-sm font-medium text-amber-300 hover:text-amber-200">
+            Undo
+          </button>
+        </div>
+      )}
+
+      {settingsOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <div className="bg-white rounded-3xl p-6 w-full max-w-md space-y-6">
+            <div className="flex items-center justify-between">
+              <h3 id="settings-title" className="text-xl font-semibold text-gray-900">Settings</h3>
+              <button
+                onClick={() => { setSettingsOpen(false); setConfirmDeleteAll(false); }}
+                className="text-sm text-gray-400 hover:text-gray-700"
+              >
+                Close
+              </button>
+            </div>
+
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sessionOnly}
+                onChange={(e) => toggleSessionOnly(e.target.checked)}
+                className="mt-1 h-4 w-4"
+              />
+              <span>
+                <span className="block font-medium text-gray-900 text-sm">Session only</span>
+                <span className="block text-sm text-gray-500 mt-1">
+                  Save files in this tab only. Nothing is written to the browser, so a reload loses them.
+                </span>
+              </span>
+            </label>
+
+            <div className="border-t border-gray-100 pt-4">
+              <p className="text-sm font-medium text-gray-900 mb-1">Delete all data</p>
+              <p className="text-sm text-gray-500 mb-3">
+                Remove every saved template and data file from this browser. This cannot be undone.
+              </p>
+              {confirmDeleteAll ? (
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setConfirmDeleteAll(false)}
+                    className="flex-1 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={deleteAllData}
+                    className="flex-1 py-3 bg-red-600 text-white rounded-xl font-medium hover:bg-red-700 transition-all"
+                  >
+                    Delete all
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmDeleteAll(true)}
+                  className="w-full py-3 bg-white border border-red-200 text-red-700 rounded-xl font-medium hover:bg-red-50 transition-all"
+                >
+                  Delete all data
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Footer */}
       <footer className="text-center py-8 text-gray-400 text-sm">

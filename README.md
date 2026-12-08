@@ -20,5 +20,7 @@ template, the data, and every output, plus the issues found. Data files are read
 endings and Excel shared strings all work. Saved templates and saved data files both live in
 IndexedDB, as real file content and as JSON, so a big file no longer hits the small `localStorage`
 quota. Saved files from older versions move over once on start. A failed save shows a message with
-the next step. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the defect register and the
-phases.
+the next step. Delete asks for a confirm and can be undone for 5 seconds, Settings has "Delete all
+data" and a session-only switch that skips writes, and a saved template can be exported back to
+its original file. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the defect register and
+the phases.

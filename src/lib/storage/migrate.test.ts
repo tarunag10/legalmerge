@@ -3,6 +3,7 @@ import { deleteDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDatabase, DB_NAME } from './db';
 import {
+  clearLegacyStorage,
   importLegacyDataFiles,
   importLegacyTemplates,
   LEGACY_DATA_FILE_KEY,
@@ -148,6 +149,34 @@ describe('importLegacyDataFiles', () => {
     expect(await importLegacyDataFiles(JSON.stringify([{ id: 'x', rows: [] }]))).toBe(0);
     expect(await importLegacyDataFiles(JSON.stringify([{ id: 'x', rows: [{}, {}] }]))).toBe(0);
     expect(await listDataFiles()).toEqual([]);
+  });
+});
+
+describe('clearLegacyStorage', () => {
+  it('removes both old keys and leaves other keys alone', () => {
+    const store = fakeLocalStorage({
+      [LEGACY_TEMPLATE_KEY]: legacyList(),
+      [LEGACY_DATA_FILE_KEY]: legacyDataList(),
+      legalmerge_darkmode: 'true',
+    });
+
+    clearLegacyStorage();
+
+    expect(store.has(LEGACY_TEMPLATE_KEY)).toBe(false);
+    expect(store.has(LEGACY_DATA_FILE_KEY)).toBe(false);
+    expect(store.get('legalmerge_darkmode')).toBe('true');
+  });
+
+  it('does not throw when the browser blocks storage', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+    });
+
+    expect(() => clearLegacyStorage()).not.toThrow();
   });
 });
 

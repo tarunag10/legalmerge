@@ -446,7 +446,11 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: { onNa
               },
               {
                 q: 'Will my saved templates persist?',
-                a: 'Templates and data files are saved in your browser\'s IndexedDB storage. They persist across sessions on the same browser. Clearing your browser data will remove them.',
+                a: 'Templates and data files are saved in your browser\'s IndexedDB storage. They persist across sessions on the same browser. Clearing your browser data will remove them. Turn on Session only in Settings to keep new saves in this tab.',
+              },
+              {
+                q: 'How do I delete a saved file, or all my data?',
+                a: 'Click Delete on a template or data file, then confirm. You have 5 seconds to undo. To remove everything, open Settings and choose Delete all data.',
               },
             ].map(({ q, a }) => (
               <div key={q} className="border-b border-gray-100 pb-4 last:border-0 last:pb-0">

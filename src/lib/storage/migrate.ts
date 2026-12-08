@@ -180,6 +180,12 @@ function removeLegacy(key: string): void {
   }
 }
 
+/** Remove both old keys. "Delete all" uses this to leave a clean profile. */
+export function clearLegacyStorage(): void {
+  removeLegacy(LEGACY_TEMPLATE_KEY);
+  removeLegacy(LEGACY_DATA_FILE_KEY);
+}
+
 /**
  * One-time move of the old `localStorage` templates. The old key is removed
  * only after every template is stored, so a failed move loses nothing.

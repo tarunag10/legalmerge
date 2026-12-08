@@ -142,6 +142,21 @@ export async function clearDataFiles(): Promise<void> {
   }
 }
 
+/** Remove every saved template and data file in one step. */
+export async function clearAllSaved(): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction(['templates', 'dataFiles'], 'readwrite');
+    await Promise.all([
+      tx.objectStore('templates').clear(),
+      tx.objectStore('dataFiles').clear(),
+      tx.done,
+    ]);
+  } catch (error) {
+    throw toStorageError(error);
+  }
+}
+
 /** Read the rows of a saved data file. Use it only when a merge needs them. */
 export async function readDataFile(id: string): Promise<DatasetRow[] | undefined> {
   let saved: StoredDataFile | undefined;

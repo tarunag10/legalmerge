@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppError } from '../errors';
 import { closeDatabase, DB_NAME, type StoredDataFile, type StoredTemplate } from './db';
 import {
+  clearAllSaved,
   clearDataFiles,
   clearTemplates,
   createDataFile,
@@ -174,6 +175,21 @@ describe('data file storage', () => {
 
     expect(error).toBeInstanceOf(AppError);
     expect((error as AppError).code).toBe('STORAGE_FAILED');
+  });
+});
+
+describe('clearAllSaved', () => {
+  it('removes every template and every data file', async () => {
+    await putTemplate(template('a', 100));
+    await putTemplate(template('b', 200));
+    await putDataFile(dataFile('c', 300));
+
+    await clearAllSaved();
+
+    expect(await listTemplates()).toEqual([]);
+    expect(await listDataFiles()).toEqual([]);
+    expect(await getTemplate('a')).toBeUndefined();
+    expect(await getDataFile('c')).toBeUndefined();
   });
 });
 
