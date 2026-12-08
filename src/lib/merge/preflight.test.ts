@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { buildDocx, docXml, headerXml, para, run } from '../docx/__fixtures__/docxBuilder';
+import { buildPreflight, buildPreflightReport, type PreflightInput } from './preflight';
+
+const ROWS = [
+  { ClientName: 'Ada', CaseNumber: 'A-1' },
+  { ClientName: 'Bob', CaseNumber: 'B-2' },
+];
+
+function input(overrides: Partial<PreflightInput> = {}): PreflightInput {
+  return {
+    parts: ['word/document.xml'],
+    placeholders: ['ClientName', 'CaseNumber'],
+    columns: ['ClientName', 'CaseNumber'],
+    rows: ROWS,
+    fileNamePattern: '{{ClientName}}',
+    ...overrides,
+  };
+}
+
+describe('buildPreflightReport', () => {
+  it('is ready to merge when every placeholder has a column', () => {
+    const report = buildPreflightReport(input());
+
+    expect(report.status).toBe('ok');
+    expect(report.canMerge).toBe(true);
+    expect(report.needsConfirm).toBe(false);
+    expect(report.matched).toEqual(['ClientName', 'CaseNumber']);
+    expect(report.unmatched).toEqual([]);
+    expect(report.rowCount).toBe(2);
+    expect(report.checks.map((check) => check.id)).toContain('parts');
+  });
+
+  it('asks first when a placeholder has no column', () => {
+    const report = buildPreflightReport(input({ columns: ['ClientName'] }));
+
+    expect(report.status).toBe('warn');
+    expect(report.canMerge).toBe(true);
+    expect(report.needsConfirm).toBe(true);
+    expect(report.unmatched).toEqual(['CaseNumber']);
+
+    const check = report.checks.find((item) => item.id === 'unmatched');
+    expect(check?.status).toBe('warn');
+    expect(check?.names).toEqual(['CaseNumber']);
+  });
+
+  it('matches column names without regard to case or spaces', () => {
+    const report = buildPreflightReport(
+      input({ placeholders: [' clientname '], columns: ['ClientName'], rows: [{ ClientName: 'Ada' }] }),
+    );
+
+    expect(report.unmatched).toEqual([]);
+    expect(report.matched).toEqual([' clientname ']);
+  });
+
+  it('blocks a template with no placeholders', () => {
+    const report = buildPreflightReport(input({ placeholders: [] }));
+
+    expect(report.status).toBe('block');
+    expect(report.canMerge).toBe(false);
+    expect(report.needsConfirm).toBe(false);
+    expect(report.checks.find((item) => item.id === 'placeholders')?.status).toBe('block');
+  });
+
+  it('counts empty values for each matched placeholder', () => {
+    const report = buildPreflightReport(
+      input({
+        rows: [
+          { ClientName: 'Ada', CaseNumber: '' },
+          { ClientName: 'Bob', CaseNumber: 'B-2' },
+          { ClientName: '', CaseNumber: '' },
+        ],
+      }),
+    );
+
+    expect(report.status).toBe('warn');
+    expect(report.emptyValues).toEqual([
+      { name: 'ClientName', emptyCount: 1 },
+      { name: 'CaseNumber', emptyCount: 2 },
+    ]);
+  });
+
+  it('lists extra columns without a warning', () => {
+    const report = buildPreflightReport(input({ columns: ['ClientName', 'CaseNumber', 'Notes'] }));
+
+    expect(report.status).toBe('ok');
+    expect(report.extraColumns).toEqual(['Notes']);
+    expect(report.checks.find((item) => item.id === 'extra')?.status).toBe('ok');
+  });
+
+  it('warns about repeated output file names', () => {
+    const report = buildPreflightReport(
+      input({
+        rows: [
+          { ClientName: 'Ada', CaseNumber: 'A-1' },
+          { ClientName: 'Ada', CaseNumber: 'A-2' },
+        ],
+      }),
+    );
+
+    expect(report.status).toBe('warn');
+    expect(report.duplicateFileNames).toEqual(['Ada.docx']);
+  });
+
+  it('reports a red check as a block even with other warnings', () => {
+    const report = buildPreflightReport(input({ placeholders: [], columns: ['ClientName'] }));
+
+    expect(report.status).toBe('block');
+  });
+});
+
+describe('buildPreflight', () => {
+  it('reads the parts and placeholders from the template', async () => {
+    const template = await buildDocx({
+      'word/document.xml': docXml(para(run('Dear {{Name}}'))),
+      'word/header1.xml': headerXml(para(run('{{Case}}'))),
+    });
+
+    const report = await buildPreflight(template, {
+      columns: ['Name'],
+      rows: [{ Name: 'Ada' }],
+      fileNamePattern: '{{Name}}',
+    });
+
+    expect(report.parts).toContain('word/document.xml');
+    expect(report.parts).toContain('word/header1.xml');
+    expect(report.placeholders).toEqual(['Name', 'Case']);
+    expect(report.unmatched).toEqual(['Case']);
+    expect(report.status).toBe('warn');
+  });
+});

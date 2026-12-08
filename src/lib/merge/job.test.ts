@@ -40,6 +40,7 @@ describe('runMergeJob', () => {
     expect(await partPlainText(result.outputs[1]!.bytes, 'word/document.xml')).toBe(
       'Dear Bob, case B-2',
     );
+    expect(result.outputs[1]!.text).toBe('Dear Bob, case B-2');
     expect(await partPlainText(result.outputs[1]!.bytes, 'word/header1.xml')).toBe('Header Bob');
 
     expect(result.report.summary).toMatchObject({

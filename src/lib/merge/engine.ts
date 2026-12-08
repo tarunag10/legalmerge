@@ -1,6 +1,9 @@
 import { mergePartXml, type MergeIssue, type MissingBehaviour } from '../docx/merge';
 import { buildDocx, openDocx, readPart } from '../docx/package';
+import { extractText } from '../docx/text';
 import { expandFileName, uniqueFileName } from './naming';
+
+const BODY_PART = 'word/document.xml';
 
 export type MergeRow = Record<string, string>;
 
@@ -14,6 +17,8 @@ export type MergeOptions = {
 export type MergeOutput = {
   fileName: string;
   bytes: Uint8Array;
+  /** Readable text of the merged body, for a preview. */
+  text: string;
   issues: MergeIssue[];
 };
 
@@ -81,7 +86,8 @@ export async function mergeRows(
 
     const bytes = await buildDocx(pkg, patched);
     const fileName = uniqueFileName(expandFileName(pattern, row, index + 1), taken);
-    outputs.push({ fileName, bytes, issues });
+    const text = extractText(patched.get(BODY_PART) ?? '');
+    outputs.push({ fileName, bytes, text, issues });
     hooks.onProgress?.({ done: outputs.length, total: rows.length, fileName });
   }
 

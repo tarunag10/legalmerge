@@ -1,0 +1,193 @@
+import { inspectTemplate } from '../docx/validate';
+import type { MergeRow } from './engine';
+import { expandFileName } from './naming';
+
+export type PreflightStatus = 'ok' | 'warn' | 'block';
+
+export type PreflightCheck = {
+  id: 'parts' | 'placeholders' | 'unmatched' | 'empty' | 'extra' | 'names' | 'rows';
+  status: PreflightStatus;
+  title: string;
+  detail: string;
+  /** Names the user must look at, when there are any. */
+  names?: string[];
+};
+
+export type EmptyValue = { name: string; emptyCount: number };
+
+export type PreflightReport = {
+  /** The worst status of all checks. Red blocks a merge; amber asks first. */
+  status: PreflightStatus;
+  canMerge: boolean;
+  needsConfirm: boolean;
+  checks: PreflightCheck[];
+  parts: string[];
+  placeholders: string[];
+  matched: string[];
+  unmatched: string[];
+  extraColumns: string[];
+  emptyValues: EmptyValue[];
+  duplicateFileNames: string[];
+  rowCount: number;
+};
+
+export type PreflightInput = {
+  parts: string[];
+  placeholders: string[];
+  columns: string[];
+  rows: MergeRow[];
+  fileNamePattern: string;
+};
+
+function key(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function valueOf(row: MergeRow, name: string): string {
+  if (Object.prototype.hasOwnProperty.call(row, name)) return row[name] ?? '';
+  const wanted = key(name);
+  for (const column of Object.keys(row)) {
+    if (key(column) === wanted) return row[column] ?? '';
+  }
+  return '';
+}
+
+/** Names that more than one row would produce, before the -2 suffix is added. */
+function duplicateNames(rows: MergeRow[], pattern: string): string[] {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+
+  rows.forEach((row, index) => {
+    const name = expandFileName(pattern, row, index + 1);
+    const nameKey = name.toLowerCase();
+    if (seen.has(nameKey)) duplicates.add(name);
+    else seen.add(nameKey);
+  });
+
+  return [...duplicates].sort((a, b) => a.localeCompare(b));
+}
+
+/** Build the preflight report. Pure: same input gives the same report. */
+export function buildPreflightReport(input: PreflightInput): PreflightReport {
+  const placeholderKeys = new Set(input.placeholders.map(key));
+  const columnKeys = new Set(input.columns.map(key));
+
+  const matched = input.placeholders.filter((name) => columnKeys.has(key(name)));
+  const unmatched = input.placeholders.filter((name) => !columnKeys.has(key(name)));
+  const extraColumns = input.columns.filter((column) => !placeholderKeys.has(key(column)));
+
+  const emptyValues: EmptyValue[] = matched
+    .map((name) => ({
+      name,
+      emptyCount: input.rows.filter((row) => valueOf(row, name).trim() === '').length,
+    }))
+    .filter((entry) => entry.emptyCount > 0);
+
+  const duplicateFileNames = duplicateNames(input.rows, input.fileNamePattern);
+  const checks: PreflightCheck[] = [];
+
+  checks.push({
+    id: 'parts',
+    status: 'ok',
+    title: `${input.parts.length} template ${input.parts.length === 1 ? 'part' : 'parts'}`,
+    detail: 'Placeholders in the body, headers, footers and notes are merged.',
+  });
+
+  checks.push({
+    id: 'rows',
+    status: 'ok',
+    title: `${input.rows.length} ${input.rows.length === 1 ? 'row' : 'rows'}`,
+    detail: 'One document is made for each row.',
+  });
+
+  if (input.placeholders.length === 0) {
+    checks.push({
+      id: 'placeholders',
+      status: 'block',
+      title: 'No placeholders found',
+      detail: 'Add {{placeholders}} to the template, or every document will be the same.',
+    });
+  } else {
+    checks.push({
+      id: 'placeholders',
+      status: 'ok',
+      title: `${input.placeholders.length} ${input.placeholders.length === 1 ? 'placeholder' : 'placeholders'} found`,
+      detail: `${matched.length} matched to a column.`,
+      names: input.placeholders,
+    });
+  }
+
+  if (unmatched.length > 0) {
+    checks.push({
+      id: 'unmatched',
+      status: 'warn',
+      title: `${unmatched.length} without a column`,
+      detail: 'These stay as they are in every document.',
+      names: unmatched,
+    });
+  }
+
+  if (emptyValues.length > 0) {
+    checks.push({
+      id: 'empty',
+      status: 'warn',
+      title: `${emptyValues.length} with empty values`,
+      detail: 'Those placeholders become empty in the rows that have no value.',
+      names: emptyValues.map((entry) => `${entry.name} (${entry.emptyCount} empty)`),
+    });
+  }
+
+  if (extraColumns.length > 0) {
+    checks.push({
+      id: 'extra',
+      status: 'ok',
+      title: `${extraColumns.length} extra ${extraColumns.length === 1 ? 'column' : 'columns'}`,
+      detail: 'Extra columns are not used in the documents.',
+      names: extraColumns,
+    });
+  }
+
+  if (duplicateFileNames.length > 0) {
+    checks.push({
+      id: 'names',
+      status: 'warn',
+      title: `${duplicateFileNames.length} repeated file ${duplicateFileNames.length === 1 ? 'name' : 'names'}`,
+      detail: 'A number such as -2 is added to each copy, so no file is replaced.',
+      names: duplicateFileNames,
+    });
+  }
+
+  const status: PreflightStatus = checks.some((check) => check.status === 'block')
+    ? 'block'
+    : checks.some((check) => check.status === 'warn')
+      ? 'warn'
+      : 'ok';
+
+  return {
+    status,
+    canMerge: status !== 'block',
+    needsConfirm: status === 'warn',
+    checks,
+    parts: input.parts,
+    placeholders: input.placeholders,
+    matched,
+    unmatched,
+    extraColumns,
+    emptyValues,
+    duplicateFileNames,
+    rowCount: input.rows.length,
+  };
+}
+
+/** Read the template and build the report for one data set. */
+export async function buildPreflight(
+  template: Uint8Array,
+  input: Omit<PreflightInput, 'parts' | 'placeholders'>,
+): Promise<PreflightReport> {
+  const inspection = await inspectTemplate(template);
+  return buildPreflightReport({
+    parts: inspection.parts,
+    placeholders: inspection.placeholders,
+    ...input,
+  });
+}

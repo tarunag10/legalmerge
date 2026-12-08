@@ -109,6 +109,26 @@ export function renderTextNode(text: string): string {
     .join('<w:br/>');
 }
 
+/**
+ * The readable text of a part, for a preview. Paragraphs, tabs and line breaks
+ * become whitespace. Field codes and other markup are dropped.
+ */
+export function extractText(xml: string): string {
+  const text = xml
+    .replace(/<w:tab\b[^>]*\/>/g, '\t')
+    .replace(/<w:(?:br|cr)\b[^>]*\/>/g, '\n')
+    .replace(/<\/w:p>/g, '\n')
+    .replace(/<\/w:tc>/g, '\t')
+    .replace(/<[^>]+>/g, '');
+
+  return decodeXmlText(text)
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/ {2,}/g, ' ')
+    .replace(/\t{2,}/g, '\t')
+    .trim();
+}
+
 export type Replacement = { start: number; end: number; value: string };
 
 /**

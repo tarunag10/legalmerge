@@ -6,6 +6,7 @@ import type { MergeIssue } from './lib/docx/merge';
 import { DEFAULT_FILE_NAME_PATTERN, MergeCancelled } from './lib/merge/engine';
 import { startMerge } from './lib/merge/client';
 import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
+import { buildPreflight, type PreflightReport } from './lib/merge/preflight';
 import { parseDataFile } from './lib/data/file';
 import {
   clearAllSaved,
@@ -30,16 +31,15 @@ import { templateFile } from './lib/storage/exportTemplate';
 import { UndoSlot } from './lib/storage/undo';
 
 // Types
-interface ValidationResult {
-  matched: string[];
-  unmatched: string[];
-  extra: string[];
-}
-
 interface GeneratedDoc {
   fileName: string;
   bytes: Uint8Array;
-  previewText: string;
+  /** Row number in the data file, starting at 1. */
+  rowNumber: number;
+  /** Short summary of the row values. */
+  rowPreview: string;
+  /** Readable text of the merged document, for the preview. */
+  text: string;
   issues: MergeIssue[];
 }
 
@@ -69,20 +69,19 @@ function generateId() {
   return Math.random().toString(36).substring(2, 15);
 }
 
-function validatePlaceholders(templatePlaceholders: string[], csvColumns: string[]): ValidationResult {
-  const templateLower = templatePlaceholders.map(p => p.toLowerCase());
-  const csvLower = csvColumns.map(c => c.toLowerCase());
-  const matched: string[] = [];
-  const unmatched: string[] = [];
-  for (const ph of templatePlaceholders) {
-    if (csvLower.includes(ph.toLowerCase())) {
-      matched.push(ph);
-    } else {
-      unmatched.push(ph);
-    }
+/** One line for a merge issue, in words the user knows. */
+function issueText(issue: MergeIssue): string {
+  const name = issue.placeholder ? `{{${issue.placeholder}}}` : 'A placeholder';
+  switch (issue.code) {
+    case 'UNRESOLVED_PLACEHOLDER':
+      return `${name} has no column`;
+    case 'SPLIT_RUN_REPAIRED':
+      return `${name} was split in Word and repaired`;
+    case 'INVALID_XML_CHAR':
+      return `${name} had characters Word cannot store`;
+    default:
+      return issue.code;
   }
-  const extra = csvColumns.filter(c => !templateLower.includes(c.toLowerCase()));
-  return { matched, unmatched, extra };
 }
 
 export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavigate: (page: 'home' | 'guide') => void; darkMode?: boolean; onToggleDarkMode?: () => void }) {
@@ -111,7 +110,10 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editPlaceholders, setEditPlaceholders] = useState('');
-  const [validation, setValidation] = useState<ValidationResult | null>(null);
+  const [preflight, setPreflight] = useState<PreflightReport | null>(null);
+  const [preflightError, setPreflightError] = useState<string | null>(null);
+  const [resultSearch, setResultSearch] = useState('');
+  const [openPreview, setOpenPreview] = useState<string | null>(null);
   const [templateIds, setTemplateIds] = useState<string[]>([]);
   const [templateSearch, setTemplateSearch] = useState('');
   const [dataSearch, setDataSearch] = useState('');
@@ -149,6 +151,42 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       alive = false;
     };
   }, []);
+
+  // Preflight check for step 3. It reads the template and the rows again, so the
+  // report always matches what the merge will do.
+  useEffect(() => {
+    if (step !== 3) return;
+    const template = templates.find(t => t.id === templateId);
+    const dataFile = dataFiles.find(f => f.id === dataFileId);
+    if (!template || !dataFile) return;
+
+    let alive = true;
+    setPreflight(null);
+    setPreflightError(null);
+
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const bytes = new Uint8Array(await template.bytes.arrayBuffer());
+          const rows = (await readDataFile(dataFile.id)) ??
+            (JSON.parse(await dataFile.rows.text()) as Record<string, string>[]);
+          const report = await buildPreflight(bytes, {
+            columns: dataFile.columns,
+            rows,
+            fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
+          });
+          if (alive) setPreflight(report);
+        } catch (error) {
+          if (alive) setPreflightError(toUserMessage(error));
+        }
+      })();
+    }, 200);
+
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [step, templateId, dataFileId, templates, dataFiles, fileNamePattern]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -423,7 +461,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     setTemplateId(null);
     setDataFileId(null);
     setDocs([]);
-    setValidation(null);
+    setPreflight(null);
     setMergeReport(null);
     setEditingTemplateId(null);
     setSettingsOpen(false);
@@ -505,7 +543,6 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       return;
     }
 
-    setValidation(validatePlaceholders(template.placeholderNames, dataFile.columns));
     setMergeError(null);
     setMergeReport(null);
     setMergeProgress({ done: 0, total: rows.length });
@@ -535,11 +572,15 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       setDocs(result.outputs.map((output, i) => ({
         fileName: output.fileName,
         bytes: output.bytes,
+        text: output.text,
         issues: output.issues,
-        previewText: Object.entries(rows[i] ?? {})
+        rowNumber: i + 1,
+        rowPreview: Object.entries(rows[i] ?? {})
           .map(([key, value]) => `${key}: ${value}`)
           .join(' | '),
       })));
+      setResultSearch('');
+      setOpenPreview(null);
       setMergeReport(result.report);
       setStep(4);
     } catch (error) {
@@ -560,6 +601,12 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     const json = `${JSON.stringify(mergeReport, null, 2)}\n`;
     downloadBytes(new TextEncoder().encode(json), REPORT_FILE_NAME, 'application/json');
   };
+
+  const searchTerm = resultSearch.trim().toLowerCase();
+  const visibleDocs = searchTerm
+    ? docs.filter(d => `${d.fileName} ${d.rowPreview} ${d.text}`.toLowerCase().includes(searchTerm))
+    : docs;
+  const warnCount = preflight?.checks.filter(check => check.status === 'warn').length ?? 0;
 
   const downloadAsZip = async () => {
     setIsDownloading(true);
@@ -650,7 +697,6 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 onClick={() => {
                   if (s < step || (s === 2 && templateId) || (s === 3 && templateId && dataFileId)) {
                     setStep(s);
-                    if (s === 1) setValidation(null);
                   }
                 }}
                 className={`w-10 h-10 rounded-2xl flex items-center justify-center text-sm font-medium transition-all duration-300 ${
@@ -1040,56 +1086,56 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 </p>
               </div>
 
-              {validation && (
-                <div className="bg-gray-50 rounded-2xl p-4 mb-6">
-                  <p className="text-sm font-medium text-gray-900 mb-3">Validation Results</p>
-                  {validation.matched.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mb-2">
-                      {validation.matched.map((m) => (
-                        <span key={m} className="px-2 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs flex items-center gap-1">
-                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                          </svg>
-                          {m}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {validation.unmatched.length > 0 && (
-                    <div className="mb-2">
-                      <p className="text-xs text-red-600 mb-1">Unmatched placeholders (will remain unchanged):</p>
-                      <div className="flex flex-wrap gap-2">
-                        {validation.unmatched.map((u) => (
-                          <span key={u} className="px-2 py-1 bg-red-100 text-red-700 rounded-full text-xs">{u}</span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {validation.extra.length > 0 && (
-                    <div>
-                      <p className="text-xs text-amber-600 mb-1">Extra columns (not in template):</p>
-                      <div className="flex flex-wrap gap-2">
-                        {validation.extra.map((e) => (
-                          <span key={e} className="px-2 py-1 bg-amber-100 text-amber-700 rounded-full text-xs">{e}</span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {validation.unmatched.length === 0 && validation.extra.length === 0 && (
-                    <p className="text-emerald-600 text-sm flex items-center gap-1">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                      </svg>
-                      All placeholders matched!
-                    </p>
-                  )}
+              {preflightError && (
+                <div role="alert" className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                  {preflightError}
                 </div>
               )}
 
-              {!validation && (
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-6">
-                  <p className="text-amber-800 text-sm">Make sure your CSV columns match the placeholders in your template</p>
+              {preflight ? (
+                <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 mb-6">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-sm font-medium text-gray-900">Preflight check</p>
+                    <span
+                      className={`text-xs font-medium px-2 py-1 rounded-full ${
+                        preflight.status === 'ok'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : preflight.status === 'warn'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-red-100 text-red-700'
+                      }`}
+                    >
+                      {preflight.status === 'ok' ? 'Ready' : preflight.status === 'warn' ? 'Warnings' : 'Cannot merge'}
+                    </span>
+                  </div>
+                  <ul className="space-y-2">
+                    {preflight.checks.map((check) => (
+                      <li key={check.id} className="flex gap-2 text-sm">
+                        <span
+                          aria-hidden="true"
+                          className={
+                            check.status === 'ok'
+                              ? 'text-emerald-500'
+                              : check.status === 'warn'
+                                ? 'text-amber-500'
+                                : 'text-red-500'
+                          }
+                        >
+                          &bull;
+                        </span>
+                        <span>
+                          <span className="font-medium text-gray-900">{check.title}</span>{' '}
+                          <span className="text-gray-600">{check.detail}</span>
+                          {check.names && check.names.length > 0 && (
+                            <span className="block text-xs text-gray-500 mt-0.5">{check.names.join(', ')}</span>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
+              ) : (
+                !preflightError && <p className="text-sm text-gray-500 mb-6">Checking the template...</p>
               )}
 
               {isGenerating ? (
@@ -1119,15 +1165,29 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                   </div>
                 </div>
               ) : (
-                <button
-                  onClick={handleGenerate}
-                  className="w-full py-4 bg-gray-900 text-white rounded-2xl font-medium hover:bg-gray-800 transition-all hover:scale-[1.01] shadow-lg flex items-center justify-center gap-2"
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                  {`Generate ${dataFiles.find(f => f.id === dataFileId)?.rowCount || 0} Documents`}
-                </button>
+                <div className="space-y-2">
+                  <button
+                    onClick={handleGenerate}
+                    disabled={!preflight || preflight.status === 'block'}
+                    className="w-full py-4 bg-gray-900 text-white rounded-2xl font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-[1.01] shadow-lg flex items-center justify-center gap-2"
+                  >
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                    {!preflight
+                      ? 'Checking the template...'
+                      : preflight.status === 'block'
+                        ? 'Fix the data to continue'
+                        : preflight.status === 'warn'
+                          ? `Merge anyway (${warnCount} ${warnCount === 1 ? 'warning' : 'warnings'})`
+                          : `Generate ${preflight.rowCount} Documents`}
+                  </button>
+                  {preflight?.status === 'warn' && (
+                    <p className="text-xs text-amber-700 text-center">
+                      The warnings are written to the merge report, so you can check the batch afterwards.
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -1170,37 +1230,76 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 )}
               </div>
 
+              <div className="mb-4">
+                <input
+                  type="search"
+                  value={resultSearch}
+                  onChange={(e) => setResultSearch(e.target.value)}
+                  placeholder="Search by file name or text"
+                  aria-label="Search documents"
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900/20 focus:border-gray-900 transition-all"
+                />
+                {searchTerm && (
+                  <p className="text-xs text-gray-500 mt-2">
+                    {visibleDocs.length} of {docs.length} documents match.
+                  </p>
+                )}
+              </div>
+
               <div className="space-y-3 max-h-96 overflow-y-auto">
-                {docs.map((d, i) => (
-                  <div key={i} className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl hover:bg-gray-100 transition-colors">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-sm">
-                        <svg className="w-5 h-5 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-900">{d.fileName}</p>
-                        <p className="text-xs text-gray-500 truncate max-w-xs">{d.previewText}</p>
+                {visibleDocs.length === 0 && (
+                  <div className="text-center py-10 text-gray-400 bg-gray-50 rounded-2xl">
+                    <p>No document matches that search.</p>
+                    <p className="text-sm mt-1">Clear the box to see every document.</p>
+                  </div>
+                )}
+
+                {visibleDocs.map((d) => (
+                  <div key={d.fileName} className="p-4 bg-gray-50 rounded-2xl">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-gray-900 truncate">{d.fileName}</p>
+                        <p className="text-xs text-gray-500 truncate">Row {d.rowNumber} &bull; {d.rowPreview}</p>
                         {d.issues.length > 0 && (
-                          <p className="text-xs text-amber-600">
-                            {d.issues.filter(i => i.code === 'UNRESOLVED_PLACEHOLDER').length} unmatched placeholder(s) left as-is
-                          </p>
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {d.issues.map((issue, n) => (
+                              <span
+                                key={`${issue.code}-${issue.placeholder ?? ''}-${n}`}
+                                className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full text-xs"
+                              >
+                                {issueText(issue)}
+                              </span>
+                            ))}
+                          </div>
                         )}
                       </div>
+                      <div className="flex gap-2 flex-shrink-0">
+                        <button
+                          onClick={() => setOpenPreview(openPreview === d.fileName ? null : d.fileName)}
+                          aria-expanded={openPreview === d.fileName}
+                          className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all"
+                        >
+                          {openPreview === d.fileName ? 'Hide text' : 'Show text'}
+                        </button>
+                        <button
+                          onClick={() => downloadBytes(d.bytes, d.fileName)}
+                          className="px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all"
+                        >
+                          .docx
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      onClick={() => downloadBytes(d.bytes, d.fileName)}
-                      className="px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all"
-                    >
-                      .docx
-                    </button>
+                    {openPreview === d.fileName && (
+                      <pre className="mt-3 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl bg-white p-3 text-xs text-gray-700">
+                        {d.text || 'This document has no text in the body.'}
+                      </pre>
+                    )}
                   </div>
                 ))}
               </div>
 
               <button
-                onClick={() => { setStep(1); setTemplateId(null); setDataFileId(null); setDocs([]); setValidation(null); setMergeReport(null); }}
+                onClick={() => { setStep(1); setTemplateId(null); setDataFileId(null); setDocs([]); setPreflight(null); setMergeReport(null); setResultSearch(''); setOpenPreview(null); }}
                 className="mt-8 w-full py-4 bg-gray-100 text-gray-700 rounded-2xl font-medium hover:bg-gray-200 transition-all"
               >
                 Start Over

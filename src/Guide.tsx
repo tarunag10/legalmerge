@@ -287,6 +287,20 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: { onNa
             </li>
           </ul>
           <p className="text-gray-600 text-sm mb-4">
+            Before the merge starts, a preflight check lists what it found: template parts, placeholders,
+            columns with no match, empty values and repeated file names. Green items are fine.
+          </p>
+          <ul className="space-y-2 text-gray-600 text-sm mb-6">
+            <li className="flex gap-2">
+              <span className="text-amber-500">&bull;</span>
+              <span><strong>Amber</strong> items are warnings. The button says "Merge anyway" and the warnings are written to the merge report.</span>
+            </li>
+            <li className="flex gap-2">
+              <span className="text-red-500">&bull;</span>
+              <span><strong>Red</strong> items block the merge, for example a template with no placeholders. Fix the file, then try again.</span>
+            </li>
+          </ul>
+          <p className="text-gray-600 text-sm mb-4">
             Click <strong>"Generate N Documents"</strong> to start. The process is instant since everything runs locally.
           </p>
 
@@ -326,6 +340,16 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: { onNa
               </p>
             </div>
           </div>
+
+          <h3 className="font-semibold text-gray-900 mb-3">Check the batch</h3>
+          <p className="text-gray-600 text-sm mb-2">
+            The list shows every document with its row number. Use the search box to find one by file name
+            or by text. Click <strong>"Show text"</strong> to read the merged text without opening Word.
+          </p>
+          <p className="text-gray-600 text-sm mb-4">
+            A document with a problem shows an amber label, for example a placeholder with no column.
+            The same details are in the merge report.
+          </p>
 
           <h3 className="font-semibold text-gray-900 mb-3">File naming</h3>
           <p className="text-gray-600 text-sm mb-2">
