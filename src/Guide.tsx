@@ -446,7 +446,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: { onNa
               },
               {
                 q: 'Will my saved templates persist?',
-                a: 'Templates are saved in your browser\'s IndexedDB storage and data files in its local storage. They persist across sessions on the same browser. Clearing your browser data will remove them.',
+                a: 'Templates and data files are saved in your browser\'s IndexedDB storage. They persist across sessions on the same browser. Clearing your browser data will remove them.',
               },
             ].map(({ q, a }) => (
               <div key={q} className="border-b border-gray-100 pb-4 last:border-0 last:pb-0">

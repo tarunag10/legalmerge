@@ -1,14 +1,21 @@
 import 'fake-indexeddb/auto';
-import { deleteDB } from 'idb';
+import { deleteDB, openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppError } from '../errors';
-import { closeDatabase, DB_NAME, type StoredTemplate } from './db';
+import { closeDatabase, DB_NAME, type StoredDataFile, type StoredTemplate } from './db';
 import {
+  clearDataFiles,
   clearTemplates,
+  createDataFile,
+  deleteDataFile,
   deleteTemplate,
+  getDataFile,
   getTemplate,
+  listDataFiles,
   listTemplates,
+  putDataFile,
   putTemplate,
+  readDataFile,
   toStorageError,
 } from './repositories';
 
@@ -22,6 +29,20 @@ function template(id: string, createdAt: number, bytes = new Uint8Array([1, 2, 3
     size: bytes.length,
     bytes: new Blob([new Uint8Array(bytes)]),
   };
+}
+
+function dataFile(id: string, createdAt: number, rowCount = 2): StoredDataFile {
+  const rows = Array.from({ length: rowCount }, (_, index) => ({
+    ClientName: `Client ${index}`,
+    CaseNumber: `C-${index}`,
+  }));
+  return createDataFile({
+    id,
+    name: `Data ${id}`,
+    columns: ['ClientName', 'CaseNumber'],
+    rows,
+    createdAt,
+  });
 }
 
 async function reset(): Promise<void> {
@@ -83,13 +104,106 @@ describe('template storage', () => {
   });
 });
 
+describe('data file storage', () => {
+  it('saves a data file and lists the newest first', async () => {
+    await putDataFile(dataFile('a', 100, 2));
+    await putDataFile(dataFile('c', 300, 5));
+    await putDataFile(dataFile('b', 200, 3));
+
+    const saved = await listDataFiles();
+
+    expect(saved.map((file) => file.id)).toEqual(['c', 'b', 'a']);
+    expect(saved[0]).toMatchObject({ name: 'Data c', rowCount: 5, columns: ['ClientName', 'CaseNumber'] });
+  });
+
+  it('reads the rows back in order', async () => {
+    await putDataFile(dataFile('a', 100, 3));
+
+    const rows = await readDataFile('a');
+
+    expect(rows).toHaveLength(3);
+    expect(rows?.[0]).toEqual({ ClientName: 'Client 0', CaseNumber: 'C-0' });
+    expect(rows?.[2]).toEqual({ ClientName: 'Client 2', CaseNumber: 'C-2' });
+    expect(await readDataFile('missing')).toBeUndefined();
+  });
+
+  it('deletes one file and clears all', async () => {
+    await putDataFile(dataFile('a', 100));
+    await putDataFile(dataFile('b', 200));
+
+    expect((await getDataFile('a'))?.rowCount).toBe(2);
+
+    await deleteDataFile('a');
+    expect((await listDataFiles()).map((file) => file.id)).toEqual(['b']);
+
+    await clearDataFiles();
+    expect(await listDataFiles()).toEqual([]);
+  });
+
+  it('keeps a big set, well past the old localStorage limit', async () => {
+    const rows = Array.from({ length: 20_000 }, (_, index) => ({
+      ClientName: `Client ${index}`,
+      CaseNumber: `C-${index}`,
+      Note: 'A longer note so the JSON is more than a few megabytes in total.',
+    }));
+    const big = createDataFile({
+      id: 'big',
+      name: 'Big set',
+      columns: ['ClientName', 'CaseNumber', 'Note'],
+      rows,
+      createdAt: 900,
+    });
+
+    await putDataFile(big);
+    const saved = await readDataFile('big');
+
+    expect(big.rowCount).toBe(20_000);
+    expect(saved).toHaveLength(20_000);
+    expect(saved?.[19_999]).toMatchObject({ ClientName: 'Client 19999', CaseNumber: 'C-19999' });
+  });
+
+  it('reports a failed save instead of losing it without a word', async () => {
+    const broken = { ...dataFile('a', 100), rows: () => undefined } as unknown as StoredDataFile;
+
+    let error: unknown;
+    try {
+      await putDataFile(broken);
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe('STORAGE_FAILED');
+  });
+});
+
+describe('database upgrade', () => {
+  it('keeps templates saved by version 1 and adds the data-file store', async () => {
+    const old = await openDB(DB_NAME, 1, {
+      upgrade(db) {
+        const store = db.createObjectStore('templates', { keyPath: 'id' });
+        store.createIndex('by_createdAt', 'createdAt');
+      },
+    });
+    await old.put('templates', template('old', 100));
+    await old.close();
+
+    expect((await listTemplates()).map((item) => item.id)).toEqual(['old']);
+
+    await putDataFile(dataFile('a', 200));
+
+    expect((await listDataFiles()).map((file) => file.id)).toEqual(['a']);
+    expect((await listTemplates()).map((item) => item.id)).toEqual(['old']);
+  });
+});
+
 describe('toStorageError', () => {
   it('reports a full profile as a quota problem', () => {
     const error = toStorageError(new DOMException('full', 'QuotaExceededError'));
 
     expect(error).toBeInstanceOf(AppError);
     expect(error.code).toBe('STORAGE_QUOTA');
-    expect(error.hint).toMatch(/Delete templates/);
+    expect(error.hint).toMatch(/Delete saved templates or data files/);
   });
 
   it('reports a blocked profile', () => {

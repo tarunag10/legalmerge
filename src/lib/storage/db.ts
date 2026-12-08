@@ -1,9 +1,11 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 export const DB_NAME = 'legalmerge';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 export const TEMPLATE_STORE = 'templates';
 export const TEMPLATE_ORDER = 'by_createdAt';
+export const DATA_FILE_STORE = 'dataFiles';
+export const DATA_FILE_ORDER = 'by_createdAt';
 
 /** One saved .docx. The file bytes live in a Blob, not in a string. */
 export type StoredTemplate = {
@@ -17,23 +19,50 @@ export type StoredTemplate = {
   bytes: Blob;
 };
 
+/** One saved data set. Rows live in a JSON Blob, so a big set stays small. */
+export type StoredDataFile = {
+  id: string;
+  name: string;
+  columns: string[];
+  /** Number of rows, kept here so the list does not read the rows. */
+  rowCount: number;
+  createdAt: number;
+  /** JSON text of the rows: an array of objects with column names as keys. */
+  rows: Blob;
+};
+
 interface LegalMergeSchema extends DBSchema {
   templates: {
     key: string;
     value: StoredTemplate;
     indexes: { by_createdAt: number };
   };
+  dataFiles: {
+    key: string;
+    value: StoredDataFile;
+    indexes: { by_createdAt: number };
+  };
 }
 
 let database: Promise<IDBPDatabase<LegalMergeSchema>> | null = null;
 
-/** Open the database once and reuse the connection. */
+/**
+ * Open the database once and reuse the connection. Version 1 had the template
+ * store only. Version 2 adds the data-file store. An upgrade keeps the old
+ * store, so saved templates survive the move.
+ */
 export function openDatabase(): Promise<IDBPDatabase<LegalMergeSchema>> {
   if (!database) {
     database = openDB<LegalMergeSchema>(DB_NAME, DB_VERSION, {
       upgrade(db) {
-        const store = db.createObjectStore(TEMPLATE_STORE, { keyPath: 'id' });
-        store.createIndex(TEMPLATE_ORDER, 'createdAt');
+        if (!db.objectStoreNames.contains(TEMPLATE_STORE)) {
+          const store = db.createObjectStore(TEMPLATE_STORE, { keyPath: 'id' });
+          store.createIndex(TEMPLATE_ORDER, 'createdAt');
+        }
+        if (!db.objectStoreNames.contains(DATA_FILE_STORE)) {
+          const store = db.createObjectStore(DATA_FILE_STORE, { keyPath: 'id' });
+          store.createIndex(DATA_FILE_ORDER, 'createdAt');
+        }
       },
     }).catch((error: unknown) => {
       // Let the next call try again instead of caching a broken connection.

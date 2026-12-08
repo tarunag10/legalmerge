@@ -1,7 +1,16 @@
-import { putTemplate, listTemplates } from './repositories';
+import type { DatasetRow } from '../data/dataset';
+import {
+  createDataFile,
+  listDataFiles,
+  listTemplates,
+  putDataFile,
+  putTemplate,
+  toStorageError,
+} from './repositories';
 
-/** Key that older versions of the app used for templates. */
+/** Keys that older versions of the app used for templates and data files. */
 export const LEGACY_TEMPLATE_KEY = 'legalmerge_templates';
+export const LEGACY_DATA_FILE_KEY = 'legalmerge_datafiles';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -11,6 +20,14 @@ type LegacyTemplate = {
   originalName?: unknown;
   content?: unknown;
   placeholderNames?: unknown;
+  createdAt?: unknown;
+};
+
+type LegacyDataFile = {
+  id?: unknown;
+  name?: unknown;
+  columns?: unknown;
+  rows?: unknown;
   createdAt?: unknown;
 };
 
@@ -28,6 +45,16 @@ export function decodeBase64(base64: string): Uint8Array {
 
 function text(value: unknown, fallback: string): string {
   return typeof value === 'string' && value.trim() ? value : fallback;
+}
+
+function parseList(raw: string | null): unknown[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -76,24 +103,115 @@ export async function importLegacyTemplates(raw: string | null): Promise<number>
   return imported;
 }
 
+/** Keep only the column values of an old row, as text. */
+function cleanRows(rows: unknown[], columns: string[]): DatasetRow[] {
+  const clean: DatasetRow[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const record: DatasetRow = {};
+    let filled = false;
+    for (const column of columns) {
+      const value = String((row as Record<string, unknown>)[column] ?? '').trim();
+      record[column] = value;
+      if (value) filled = true;
+    }
+    if (filled) clean.push(record);
+  }
+  return clean;
+}
+
+/**
+ * Move data files from an old localStorage value into IndexedDB. A file that is
+ * already saved is skipped, so this can run on every start.
+ */
+export async function importLegacyDataFiles(raw: string | null): Promise<number> {
+  const list = parseList(raw);
+  if (list.length === 0) return 0;
+
+  const existing = new Set((await listDataFiles()).map((file) => file.id));
+  let imported = 0;
+
+  for (const item of list as LegacyDataFile[]) {
+    if (!item || typeof item !== 'object') continue;
+
+    const id = text(item.id, '') || `legacy_data_${imported}`;
+    if (existing.has(id)) continue;
+    if (!Array.isArray(item.rows) || item.rows.length === 0) continue;
+
+    const columns = Array.isArray(item.columns)
+      ? item.columns.map((column) => String(column)).filter((column) => column)
+      : Object.keys((item.rows[0] ?? {}) as Record<string, unknown>);
+    if (columns.length === 0) continue;
+
+    const rows = cleanRows(item.rows, columns);
+    if (rows.length === 0) continue;
+
+    await putDataFile(
+      createDataFile({
+        id,
+        name: text(item.name, 'Saved data'),
+        columns,
+        rows,
+        createdAt: Number(item.createdAt) || Date.now(),
+      }),
+    );
+
+    existing.add(id);
+    imported += 1;
+  }
+
+  return imported;
+}
+
+/** Read one old key. A browser that blocks storage gives null. */
+function readLegacy(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function removeLegacy(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // The files are saved; a leftover key is harmless.
+  }
+}
+
 /**
  * One-time move of the old `localStorage` templates. The old key is removed
  * only after every template is stored, so a failed move loses nothing.
  */
 export async function migrateLocalStorageTemplates(): Promise<number> {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(LEGACY_TEMPLATE_KEY);
-  } catch {
-    return 0;
-  }
+  const raw = readLegacy(LEGACY_TEMPLATE_KEY);
   if (!raw) return 0;
 
-  const imported = await importLegacyTemplates(raw);
+  let imported: number;
   try {
-    localStorage.removeItem(LEGACY_TEMPLATE_KEY);
-  } catch {
-    // The templates are saved; a leftover key is harmless.
+    imported = await importLegacyTemplates(raw);
+  } catch (error) {
+    throw toStorageError(error);
   }
+  removeLegacy(LEGACY_TEMPLATE_KEY);
+  return imported;
+}
+
+/**
+ * One-time move of the old `localStorage` data files. The old key is removed
+ * only after every file is stored, so a failed move loses nothing.
+ */
+export async function migrateLocalStorageDataFiles(): Promise<number> {
+  const raw = readLegacy(LEGACY_DATA_FILE_KEY);
+  if (!raw) return 0;
+
+  let imported: number;
+  try {
+    imported = await importLegacyDataFiles(raw);
+  } catch (error) {
+    throw toStorageError(error);
+  }
+  removeLegacy(LEGACY_DATA_FILE_KEY);
   return imported;
 }

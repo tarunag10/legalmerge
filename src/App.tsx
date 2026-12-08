@@ -8,26 +8,24 @@ import { startMerge } from './lib/merge/client';
 import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
 import { parseDataFile } from './lib/data/file';
 import {
+  createDataFile,
+  deleteDataFile,
   deleteTemplate,
+  listDataFiles,
   listTemplates,
+  putDataFile,
   putTemplate,
+  readDataFile,
+  type StoredDataFile,
   type StoredTemplate,
 } from './lib/storage/repositories';
-import { migrateLocalStorageTemplates } from './lib/storage/migrate';
+import { migrateLocalStorageDataFiles, migrateLocalStorageTemplates } from './lib/storage/migrate';
 
 // Types
 interface ValidationResult {
   matched: string[];
   unmatched: string[];
   extra: string[];
-}
-
-interface DataFile {
-  id: string;
-  name: string;
-  rows: Record<string, string>[];
-  columns: string[];
-  createdAt: number;
 }
 
 interface GeneratedDoc {
@@ -57,24 +55,6 @@ function generateId() {
   return Math.random().toString(36).substring(2, 15);
 }
 
-// Local storage helpers
-function saveToStorage<T>(key: string, data: T): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch {
-    console.error('Storage save error');
-  }
-}
-
-function loadFromStorage<T>(key: string): T | null {
-  try {
-    const item = localStorage.getItem(key);
-    return item ? JSON.parse(item) as T : null;
-  } catch {
-    return null;
-  }
-}
-
 function validatePlaceholders(templatePlaceholders: string[], csvColumns: string[]): ValidationResult {
   const templateLower = templatePlaceholders.map(p => p.toLowerCase());
   const csvLower = csvColumns.map(c => c.toLowerCase());
@@ -95,7 +75,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   // State
   const [step, setStep] = useState(1);
   const [templates, setTemplates] = useState<StoredTemplate[]>([]);
-  const [dataFiles, setDataFiles] = useState<DataFile[]>([]);
+  const [dataFiles, setDataFiles] = useState<StoredDataFile[]>([]);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [dataFileId, setDataFileId] = useState<string | null>(null);
   const [docs, setDocs] = useState<GeneratedDoc[]>([]);
@@ -124,18 +104,21 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [fileNamePattern, setFileNamePattern] = useState('{{Name}}_{{Index}}');
   const isDarkMode = darkMode ?? false;
 
-  // Load saved work on mount. Templates live in IndexedDB, data files in
-  // localStorage until Phase 3 moves them too.
+  // Load saved work on mount. Templates and data files both live in IndexedDB.
   useEffect(() => {
-    const savedDataFiles = loadFromStorage<DataFile[]>('legalmerge_datafiles');
-    if (savedDataFiles) setDataFiles(savedDataFiles);
-
     let alive = true;
     void (async () => {
       try {
         await migrateLocalStorageTemplates();
-        const saved = await listTemplates();
-        if (alive) setTemplates(saved);
+        await migrateLocalStorageDataFiles();
+        const [savedTemplates, savedDataFiles] = await Promise.all([
+          listTemplates(),
+          listDataFiles(),
+        ]);
+        if (alive) {
+          setTemplates(savedTemplates);
+          setDataFiles(savedDataFiles);
+        }
       } catch (error) {
         if (alive) setStorageError(toUserMessage(error));
       }
@@ -183,12 +166,6 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [templateId, dataFileId, step, onNavigate, onToggleDarkMode]);
-
-  // Save data files to localStorage
-  const saveDataFiles = (newDataFiles: DataFile[]) => {
-    setDataFiles(newDataFiles);
-    saveToStorage('legalmerge_datafiles', newDataFiles);
-  };
 
   // Handlers
   const loadTemplateFile = useCallback(async (f: File) => {
@@ -336,21 +313,40 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     if (f) await loadDataFile(f);
   };
 
-  const handleSaveData = () => {
+  const handleSaveData = async () => {
     if (!parsedData?.rows.length) return;
-    const newDataFile: DataFile = {
+    setStorageError(null);
+
+    const newDataFile = createDataFile({
       id: generateId(),
       name: `Data_${Date.now()}`,
-      rows: parsedData.rows,
       columns: parsedData.columns,
+      rows: parsedData.rows,
       createdAt: Date.now(),
-    };
-    saveDataFiles([newDataFile, ...dataFiles]);
+    });
+
+    try {
+      await putDataFile(newDataFile);
+    } catch (error) {
+      // Keep the parsed rows on screen, so the user can try again or export them.
+      setStorageError(toUserMessage(error));
+      return;
+    }
+
+    setDataFiles([newDataFile, ...dataFiles]);
     setParsedData(null);
   };
 
-  const handleDeleteDataFile = (id: string) => {
-    saveDataFiles(dataFiles.filter(f => f.id !== id));
+  const handleDeleteDataFile = async (id: string) => {
+    setStorageError(null);
+    try {
+      await deleteDataFile(id);
+    } catch (error) {
+      setStorageError(toUserMessage(error));
+      return;
+    }
+
+    setDataFiles(dataFiles.filter(f => f.id !== id));
     if (dataFileId === id) setDataFileId(null);
   };
 
@@ -367,15 +363,27 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       return;
     }
 
+    let rows: Record<string, string>[];
+    try {
+      rows = (await readDataFile(dataFile.id)) ?? [];
+    } catch (error) {
+      setStorageError(toUserMessage(error));
+      return;
+    }
+    if (rows.length === 0) {
+      setMergeError('The saved data file has no rows. Upload it again.');
+      return;
+    }
+
     setValidation(validatePlaceholders(template.placeholderNames, dataFile.columns));
     setMergeError(null);
     setMergeReport(null);
-    setMergeProgress({ done: 0, total: dataFile.rows.length });
+    setMergeProgress({ done: 0, total: rows.length });
     setIsGenerating(true);
 
     const run = startMerge(
       templateBytes,
-      dataFile.rows,
+      rows,
       {
         missing: 'keep',
         fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
@@ -398,7 +406,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
         fileName: output.fileName,
         bytes: output.bytes,
         issues: output.issues,
-        previewText: Object.entries(dataFile.rows[i] ?? {})
+        previewText: Object.entries(rows[i] ?? {})
           .map(([key, value]) => `${key}: ${value}`)
           .join(' | '),
       })));
@@ -796,7 +804,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                             <div>
                               <p className="font-medium">{f.name}</p>
                               <p className={`text-sm ${dataFileId === f.id ? 'text-gray-400' : 'text-gray-500'}`}>
-                                {f.rows.length} rows &bull; {f.columns.slice(0, 3).join(', ')}{f.columns.length > 3 ? '...' : ''}
+                                {f.rowCount} rows &bull; {f.columns.slice(0, 3).join(', ')}{f.columns.length > 3 ? '...' : ''}
                               </p>
                             </div>
                             <button
@@ -965,7 +973,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                   </svg>
-                  {`Generate ${dataFiles.find(f => f.id === dataFileId)?.rows.length || 0} Documents`}
+                  {`Generate ${dataFiles.find(f => f.id === dataFileId)?.rowCount || 0} Documents`}
                 </button>
               )}
             </div>
