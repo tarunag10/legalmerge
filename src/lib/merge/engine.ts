@@ -17,6 +17,30 @@ export type MergeOutput = {
   issues: MergeIssue[];
 };
 
+export type MergeProgress = {
+  done: number;
+  total: number;
+  fileName: string;
+};
+
+export type MergeHooks = {
+  /** Called after each document is built. */
+  onProgress?: (progress: MergeProgress) => void;
+  /** Return true to stop before the next row is built. */
+  isCancelled?: () => boolean;
+};
+
+/** Thrown when `isCancelled` stops a run. `done` is the count already built. */
+export class MergeCancelled extends Error {
+  readonly done: number;
+
+  constructor(done = 0) {
+    super('The merge was cancelled.');
+    this.name = 'MergeCancelled';
+    this.done = done;
+  }
+}
+
 export const DEFAULT_FILE_NAME_PATTERN = 'Document_{{Index}}';
 
 /**
@@ -28,6 +52,7 @@ export async function mergeRows(
   template: Uint8Array,
   rows: MergeRow[],
   options: MergeOptions = {},
+  hooks: MergeHooks = {},
 ): Promise<MergeOutput[]> {
   const missing = options.missing ?? 'keep';
   const pattern = options.fileNamePattern?.trim() || DEFAULT_FILE_NAME_PATTERN;
@@ -41,6 +66,8 @@ export async function mergeRows(
   const outputs: MergeOutput[] = [];
 
   for (let index = 0; index < rows.length; index += 1) {
+    if (hooks.isCancelled?.()) throw new MergeCancelled(outputs.length);
+
     const row = rows[index] ?? {};
     const patched = new Map<string, string>();
     const issues: MergeIssue[] = [];
@@ -55,6 +82,7 @@ export async function mergeRows(
     const bytes = await buildDocx(pkg, patched);
     const fileName = uniqueFileName(expandFileName(pattern, row, index + 1), taken);
     outputs.push({ fileName, bytes, issues });
+    hooks.onProgress?.({ done: outputs.length, total: rows.length, fileName });
   }
 
   return outputs;

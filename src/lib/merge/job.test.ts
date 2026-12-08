@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { MergeCancelled } from './engine';
+import { startMerge } from './client';
+import { runMergeJob } from './job';
+import { buildDocx, docXml, headerXml, para, partPlainText, run } from '../docx/__fixtures__/docxBuilder';
+
+const META = {
+  templateFileName: 'letter.docx',
+  datasetFileName: 'Data_1',
+  generatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+async function template(): Promise<Uint8Array> {
+  return buildDocx({
+    'word/document.xml': docXml(para(run('Dear {{Name}}, case {{Case}}'))),
+    'word/header1.xml': headerXml(para(run('Header {{Name}}'))),
+  });
+}
+
+const ROWS = [
+  { Name: 'Ada', Case: 'A-1' },
+  { Name: 'Bob', Case: 'B-2' },
+  { Name: 'Cy', Case: 'C-3' },
+];
+
+describe('runMergeJob', () => {
+  it('returns one document per row and a report for the batch', async () => {
+    const result = await runMergeJob({
+      template: await template(),
+      rows: ROWS,
+      options: { fileNamePattern: '{{Name}}' },
+      meta: META,
+    });
+
+    expect(result.outputs.map((output) => output.fileName)).toEqual([
+      'Ada.docx',
+      'Bob.docx',
+      'Cy.docx',
+    ]);
+    expect(await partPlainText(result.outputs[1]!.bytes, 'word/document.xml')).toBe(
+      'Dear Bob, case B-2',
+    );
+    expect(await partPlainText(result.outputs[1]!.bytes, 'word/header1.xml')).toBe('Header Bob');
+
+    expect(result.report.summary).toMatchObject({
+      status: 'ok',
+      documentCount: 3,
+      documentsWithIssues: 0,
+    });
+    expect(result.report.template.fileName).toBe('letter.docx');
+    expect(result.report.template.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.report.dataset.rowCount).toBe(3);
+    expect(result.report.outputs[2]?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.report.outputs[2]?.sha256).toBe(result.report.outputs[2]?.sha256);
+    expect(result.report.generatedAt).toBe(META.generatedAt);
+  });
+
+  it('reports the same hashes for the same run', async () => {
+    const bytes = await template();
+    const first = await runMergeJob({ template: bytes, rows: ROWS, meta: META });
+    const second = await runMergeJob({ template: bytes, rows: ROWS, meta: META });
+
+    expect(first.reportJson).toBe(second.reportJson);
+  });
+
+  it('names unresolved placeholders in the report summary', async () => {
+    const result = await runMergeJob({
+      template: await template(),
+      rows: [{ Name: 'Ada' }],
+      meta: META,
+    });
+
+    expect(result.report.summary.status).toBe('issues');
+    expect(result.report.summary.documentsWithIssues).toBe(1);
+    expect(result.report.summary.unresolvedPlaceholders).toEqual(['Case']);
+  });
+
+  it('reports progress for every row', async () => {
+    const seen: number[] = [];
+    await runMergeJob({
+      template: await template(),
+      rows: ROWS,
+      meta: META,
+      onProgress: (progress) => {
+        expect(progress.total).toBe(3);
+        seen.push(progress.done);
+      },
+    });
+
+    expect(seen).toEqual([1, 2, 3]);
+  });
+
+  it('stops with MergeCancelled when asked', async () => {
+    let built = 0;
+    const job = runMergeJob({
+      template: await template(),
+      rows: ROWS,
+      meta: META,
+      onProgress: () => {
+        built += 1;
+      },
+      isCancelled: () => built >= 1,
+    });
+
+    await expect(job).rejects.toBeInstanceOf(MergeCancelled);
+    await expect(job).rejects.toMatchObject({ done: 1 });
+  });
+});
+
+describe('startMerge', () => {
+  it('merges through the fallback when no Worker exists', async () => {
+    const progress: number[] = [];
+    const run = startMerge(
+      await template(),
+      ROWS,
+      { fileNamePattern: '{{Name}}' },
+      META,
+      { onProgress: (event) => progress.push(event.done) },
+    );
+
+    const result = await run.promise;
+    expect(result.outputs).toHaveLength(3);
+    expect(progress).toEqual([1, 2, 3]);
+  });
+
+  it('cancels a run before it starts in the page', async () => {
+    const run = startMerge(await template(), ROWS, {}, META);
+    run.cancel();
+
+    await expect(run.promise).rejects.toBeInstanceOf(MergeCancelled);
+  });
+});

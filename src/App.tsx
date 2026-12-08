@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import JSZip from 'jszip';
 import { toUserMessage } from './lib/errors';
 import { detectPlaceholders } from './lib/docx/validate';
 import type { MergeIssue } from './lib/docx/merge';
-import { DEFAULT_FILE_NAME_PATTERN, mergeRows } from './lib/merge/engine';
+import { DEFAULT_FILE_NAME_PATTERN, MergeCancelled } from './lib/merge/engine';
+import { startMerge } from './lib/merge/client';
+import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
 
 // Types
 interface Template {
@@ -178,6 +180,9 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [isDownloading, setIsDownloading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [mergeError, setMergeError] = useState<string | null>(null);
+  const [mergeProgress, setMergeProgress] = useState<{ done: number; total: number } | null>(null);
+  const [mergeReport, setMergeReport] = useState<MergeReport | null>(null);
+  const cancelMergeRef = useRef<(() => void) | null>(null);
   const [detectedPlaceholders, setDetectedPlaceholders] = useState<string[]>([]);
   const [isDetecting, setIsDetecting] = useState(false);
   const [templateDragging, setTemplateDragging] = useState(false);
@@ -427,15 +432,32 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
 
     setValidation(validatePlaceholders(template.placeholderNames, dataFile.columns));
     setMergeError(null);
+    setMergeReport(null);
+    setMergeProgress({ done: 0, total: dataFile.rows.length });
     setIsGenerating(true);
 
-    try {
-      const outputs = await mergeRows(base64ToBytes(template.content), dataFile.rows, {
+    const run = startMerge(
+      base64ToBytes(template.content),
+      dataFile.rows,
+      {
         missing: 'keep',
         fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
-      });
+      },
+      {
+        templateFileName: template.originalName,
+        datasetFileName: dataFile.name,
+        generatedAt: new Date().toISOString(),
+      },
+      {
+        onProgress: (progress) => setMergeProgress({ done: progress.done, total: progress.total }),
+      },
+    );
+    cancelMergeRef.current = run.cancel;
 
-      setDocs(outputs.map((output, i) => ({
+    try {
+      const result = await run.promise;
+
+      setDocs(result.outputs.map((output, i) => ({
         fileName: output.fileName,
         bytes: output.bytes,
         issues: output.issues,
@@ -443,12 +465,25 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
           .map(([key, value]) => `${key}: ${value}`)
           .join(' | '),
       })));
+      setMergeReport(result.report);
       setStep(4);
     } catch (error) {
-      setMergeError(toUserMessage(error));
+      if (error instanceof MergeCancelled) {
+        setMergeError('The merge was cancelled. No files were made.');
+      } else {
+        setMergeError(toUserMessage(error));
+      }
     } finally {
+      cancelMergeRef.current = null;
       setIsGenerating(false);
+      setMergeProgress(null);
     }
+  };
+
+  const downloadReport = () => {
+    if (!mergeReport) return;
+    const json = `${JSON.stringify(mergeReport, null, 2)}\n`;
+    downloadBytes(new TextEncoder().encode(json), REPORT_FILE_NAME, 'application/json');
   };
 
   const downloadAsZip = async () => {
@@ -953,18 +988,43 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 </div>
               )}
 
-              <button
-                onClick={handleGenerate}
-                disabled={isGenerating}
-                className="w-full py-4 bg-gray-900 text-white rounded-2xl font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-[1.01] shadow-lg flex items-center justify-center gap-2"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-                {isGenerating
-                  ? 'Generating...'
-                  : `Generate ${dataFiles.find(f => f.id === dataFileId)?.rows.length || 0} Documents`}
-              </button>
+              {isGenerating ? (
+                <div className="rounded-2xl border border-gray-200 bg-gray-50 p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-sm font-medium text-gray-900" role="status" aria-live="polite">
+                      {mergeProgress && mergeProgress.total > 0
+                        ? `Making document ${mergeProgress.done} of ${mergeProgress.total}`
+                        : 'Starting...'}
+                    </p>
+                    <button
+                      onClick={() => cancelMergeRef.current?.()}
+                      className="text-sm px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-gray-700 hover:bg-gray-100 transition-all"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="h-2 w-full bg-gray-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-gray-900 transition-all duration-300"
+                      style={{
+                        width: `${mergeProgress && mergeProgress.total > 0
+                          ? Math.round((mergeProgress.done / mergeProgress.total) * 100)
+                          : 0}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={handleGenerate}
+                  className="w-full py-4 bg-gray-900 text-white rounded-2xl font-medium hover:bg-gray-800 transition-all hover:scale-[1.01] shadow-lg flex items-center justify-center gap-2"
+                >
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                  {`Generate ${dataFiles.find(f => f.id === dataFileId)?.rows.length || 0} Documents`}
+                </button>
+              )}
             </div>
           )}
 
@@ -974,7 +1034,14 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
               <div className="flex items-center gap-3 mb-8">
                 <div>
                   <h2 className="text-2xl font-semibold text-gray-900">Your documents</h2>
-                  <p className="text-gray-500">{docs.length} ready to download</p>
+                  <p className="text-gray-500">
+                    {docs.length} ready to download
+                    {mergeReport
+                      ? mergeReport.summary.documentsWithIssues > 0
+                        ? ` \u00b7 ${mergeReport.summary.documentsWithIssues} with issues`
+                        : ' \u00b7 no issues found'
+                      : ''}
+                  </p>
                 </div>
               </div>
 
@@ -989,6 +1056,14 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                   </svg>
                   {isDownloading ? 'Creating ZIP...' : 'Download All (.zip)'}
                 </button>
+                {mergeReport && (
+                  <button
+                    onClick={downloadReport}
+                    className="flex-1 py-3 bg-white border border-gray-200 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-all"
+                  >
+                    Download report (.json)
+                  </button>
+                )}
               </div>
 
               <div className="space-y-3 max-h-96 overflow-y-auto">
@@ -1021,7 +1096,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
               </div>
 
               <button
-                onClick={() => { setStep(1); setTemplateId(null); setDataFileId(null); setDocs([]); setValidation(null); }}
+                onClick={() => { setStep(1); setTemplateId(null); setDataFileId(null); setDocs([]); setValidation(null); setMergeReport(null); }}
                 className="mt-8 w-full py-4 bg-gray-100 text-gray-700 rounded-2xl font-medium hover:bg-gray-200 transition-all"
               >
                 Start Over

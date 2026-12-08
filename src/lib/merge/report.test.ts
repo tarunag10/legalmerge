@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { mergePartXml } from '../docx/merge';
+import { docXml, para, run } from '../docx/__fixtures__/docxBuilder';
+import {
+  buildMergeReport,
+  hashDataset,
+  REPORT_FILE_NAME,
+  serializeMergeReport,
+  sha256Hex,
+} from './report';
+
+describe('sha256Hex', () => {
+  it('matches the known hash of "abc"', async () => {
+    const hex = await sha256Hex(new TextEncoder().encode('abc'));
+    expect(hex).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  });
+
+  it('gives the same hash for the same bytes', async () => {
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    expect(await sha256Hex(bytes)).toBe(await sha256Hex(new Uint8Array(bytes)));
+  });
+});
+
+describe('hashDataset', () => {
+  it('ignores column order but not values', async () => {
+    const first = await hashDataset([{ A: '1', B: '2' }]);
+    const second = await hashDataset([{ B: '2', A: '1' }]);
+    const changed = await hashDataset([{ A: '1', B: '3' }]);
+
+    expect(first).toBe(second);
+    expect(first).not.toBe(changed);
+  });
+});
+
+describe('buildMergeReport', () => {
+  const base = {
+    template: { fileName: 'letter.docx', bytes: 100, sha256: 'a'.repeat(64) },
+    dataset: { fileName: 'data.csv', rowCount: 2, sha256: 'b'.repeat(64) },
+    options: { missing: 'keep' as const, fileNamePattern: '{{Name}}' },
+    generatedAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  const unresolved = mergePartXml(docXml(para(run('{{Ghost}}'))), {}, { missing: 'keep' }).issues;
+
+  it('says ok when no document has an issue', () => {
+    const report = buildMergeReport({
+      ...base,
+      outputs: [
+        { fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] },
+        { fileName: 'Bob.docx', bytes: 11, sha256: 'd'.repeat(64), issues: [] },
+      ],
+    });
+
+    expect(report.summary.status).toBe('ok');
+    expect(report.summary.documentCount).toBe(2);
+    expect(report.summary.documentsWithIssues).toBe(0);
+    expect(report.summary.unresolvedPlaceholders).toEqual([]);
+    expect(report.template.sha256).toBe('a'.repeat(64));
+    expect(report.dataset.rowCount).toBe(2);
+  });
+
+  it('counts issues and collects unresolved placeholders', () => {
+    const report = buildMergeReport({
+      ...base,
+      outputs: [
+        { fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: unresolved },
+        { fileName: 'Bob.docx', bytes: 11, sha256: 'd'.repeat(64), issues: [] },
+        {
+          fileName: 'Cy.docx',
+          bytes: 12,
+          sha256: 'e'.repeat(64),
+          issues: mergePartXml(docXml(para(run('{{Ghost}}'))), {}, { missing: 'keep' }).issues,
+        },
+      ],
+    });
+
+    expect(report.summary.status).toBe('issues');
+    expect(report.summary.documentsWithIssues).toBe(2);
+    expect(report.summary.unresolvedPlaceholders).toEqual(['Ghost']);
+    expect(report.summary.issueCounts.UNRESOLVED_PLACEHOLDER).toBe(2);
+  });
+
+  it('serialises to stable JSON with a final newline', () => {
+    const report = buildMergeReport({
+      ...base,
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+    });
+
+    const json = serializeMergeReport(report);
+    expect(json.endsWith('\n')).toBe(true);
+    expect(JSON.parse(json)).toEqual(report);
+    expect(REPORT_FILE_NAME).toBe('merge-report.json');
+  });
+});
