@@ -17,6 +17,8 @@ including placeholders that Word splits across runs. The merge runs in a Web Wor
 and a Cancel button. Each run also builds a `merge-report.json` with the SHA-256 hash of the
 template, the data, and every output, plus the issues found. Data files are read with Papa Parse
 (`.csv`, `.tsv`, `.txt`) and SheetJS (`.xlsx`), so quoted commas, a byte order mark, CRLF line
-endings and Excel shared strings all work. It is covered by 83 unit tests. Still to do: replace the
-`localStorage` storage. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the defect
-register and the phases.
+endings and Excel shared strings all work. Saved templates live in IndexedDB as real file content,
+so a large `.docx` no longer hits the small `localStorage` quota, and templates saved by older
+versions move over once on start. It is covered by 97 unit tests. Data files still use
+`localStorage` until Phase 3 is finished. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for
+the defect register and the phases.

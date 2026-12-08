@@ -70,7 +70,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: { onNa
           </div>
           <div className="mt-6 bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
             <p className="text-emerald-800 text-sm">
-              <strong>Privacy first:</strong> Your files never leave your computer. All processing happens locally in your browser using localStorage. Nothing is uploaded to any server.
+              <strong>Privacy first:</strong> Your files never leave your computer. All processing happens locally in your browser, and saved templates stay in your browser storage. Nothing is uploaded to any server.
             </p>
           </div>
         </div>
@@ -426,7 +426,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: { onNa
             {[
               {
                 q: 'Is my data secure?',
-                a: 'Yes. LegalMerge runs 100% in your browser. Your files are processed locally and stored in your browser\'s localStorage. Nothing is ever sent to a server.',
+                a: 'Yes. LegalMerge runs 100% in your browser. Your files are processed locally and stored in your browser storage. Nothing is ever sent to a server.',
               },
               {
                 q: 'What file formats are supported?',
@@ -446,7 +446,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: { onNa
               },
               {
                 q: 'Will my saved templates persist?',
-                a: 'Templates and data files are saved in your browser\'s localStorage. They persist across sessions on the same browser. Clearing your browser data will remove them.',
+                a: 'Templates are saved in your browser\'s IndexedDB storage and data files in its local storage. They persist across sessions on the same browser. Clearing your browser data will remove them.',
               },
             ].map(({ q, a }) => (
               <div key={q} className="border-b border-gray-100 pb-4 last:border-0 last:pb-0">

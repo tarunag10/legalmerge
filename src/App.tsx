@@ -4,19 +4,18 @@ import { toUserMessage } from './lib/errors';
 import { detectPlaceholders } from './lib/docx/validate';
 import type { MergeIssue } from './lib/docx/merge';
 import { DEFAULT_FILE_NAME_PATTERN, MergeCancelled } from './lib/merge/engine';
-import { startMerge } from './lib/merge/client';import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
+import { startMerge } from './lib/merge/client';
+import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
 import { parseDataFile } from './lib/data/file';
+import {
+  deleteTemplate,
+  listTemplates,
+  putTemplate,
+  type StoredTemplate,
+} from './lib/storage/repositories';
+import { migrateLocalStorageTemplates } from './lib/storage/migrate';
 
 // Types
-interface Template {
-  id: string;
-  name: string;
-  originalName: string;
-  content: string;
-  placeholderNames: string[];
-  createdAt: number;
-}
-
 interface ValidationResult {
   matched: string[];
   unmatched: string[];
@@ -41,25 +40,6 @@ interface GeneratedDoc {
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 // Helper functions
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      resolve(result.split(',')[1] || result);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-function base64ToBytes(base64: string): Uint8Array {
-  const text = atob(base64);
-  const bytes = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
-  return bytes;
-}
-
 function downloadBytes(bytes: Uint8Array, fileName: string, type: string = DOCX_MIME) {
   const copy = new Uint8Array(bytes);
   const blob = new Blob([copy], { type });
@@ -114,7 +94,7 @@ function validatePlaceholders(templatePlaceholders: string[], csvColumns: string
 export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavigate: (page: 'home' | 'guide') => void; darkMode?: boolean; onToggleDarkMode?: () => void }) {
   // State
   const [step, setStep] = useState(1);
-  const [templates, setTemplates] = useState<Template[]>([]);
+  const [templates, setTemplates] = useState<StoredTemplate[]>([]);
   const [dataFiles, setDataFiles] = useState<DataFile[]>([]);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [dataFileId, setDataFileId] = useState<string | null>(null);
@@ -126,6 +106,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [isDownloading, setIsDownloading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [mergeError, setMergeError] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState<string | null>(null);
   const [mergeProgress, setMergeProgress] = useState<{ done: number; total: number } | null>(null);
   const [mergeReport, setMergeReport] = useState<MergeReport | null>(null);
   const cancelMergeRef = useRef<(() => void) | null>(null);
@@ -143,21 +124,27 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [fileNamePattern, setFileNamePattern] = useState('{{Name}}_{{Index}}');
   const isDarkMode = darkMode ?? false;
 
-  // Load from localStorage on mount
+  // Load saved work on mount. Templates live in IndexedDB, data files in
+  // localStorage until Phase 3 moves them too.
   useEffect(() => {
-    const savedTemplates = loadFromStorage<Template[]>('legalmerge_templates');
     const savedDataFiles = loadFromStorage<DataFile[]>('legalmerge_datafiles');
-    if (savedTemplates) setTemplates(savedTemplates);
     if (savedDataFiles) setDataFiles(savedDataFiles);
+
+    let alive = true;
+    void (async () => {
+      try {
+        await migrateLocalStorageTemplates();
+        const saved = await listTemplates();
+        if (alive) setTemplates(saved);
+      } catch (error) {
+        if (alive) setStorageError(toUserMessage(error));
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
   }, []);
-
-  
-
-  // Save templates to localStorage
-  const saveTemplates = (newTemplates: Template[]) => {
-    setTemplates(newTemplates);
-    saveToStorage('legalmerge_templates', newTemplates);
-  };
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -273,17 +260,26 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
 
   const handleSaveTemplate = async () => {
     if (!templateName.trim() || !file) return;
-    const base64 = await fileToBase64(file);
-    const ph = placeholders.split(',').map(p => p.trim()).filter(p => p);
-    const newTemplate: Template = {
+    setStorageError(null);
+
+    const newTemplate: StoredTemplate = {
       id: generateId(),
       name: templateName,
       originalName: file.name,
-      content: base64,
-      placeholderNames: ph,
+      placeholderNames: placeholders.split(',').map(p => p.trim()).filter(p => p),
       createdAt: Date.now(),
+      size: file.size,
+      bytes: file,
     };
-    saveTemplates([newTemplate, ...templates]);
+
+    try {
+      await putTemplate(newTemplate);
+    } catch (error) {
+      setStorageError(toUserMessage(error));
+      return;
+    }
+
+    setTemplates([newTemplate, ...templates]);
     setFile(null);
     setTemplateName('');
     setPlaceholders('');
@@ -298,22 +294,40 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     setEditPlaceholders(template.placeholderNames.join(', '));
   };
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!editingTemplateId || !editName.trim()) return;
-    const newPlaceholdersList = editPlaceholders.split(',').map(p => p.trim()).filter(p => p);
-    const newTemplates = templates.map(t => 
-      t.id === editingTemplateId 
-        ? { ...t, name: editName, placeholderNames: newPlaceholdersList }
-        : t
-    );
-    saveTemplates(newTemplates);
+    const existing = templates.find(t => t.id === editingTemplateId);
+    if (!existing) return;
+
+    const updated: StoredTemplate = {
+      ...existing,
+      name: editName,
+      placeholderNames: editPlaceholders.split(',').map(p => p.trim()).filter(p => p),
+    };
+
+    try {
+      await putTemplate(updated);
+    } catch (error) {
+      setStorageError(toUserMessage(error));
+      return;
+    }
+
+    setTemplates(templates.map(t => t.id === editingTemplateId ? updated : t));
     setEditingTemplateId(null);
     setEditName('');
     setEditPlaceholders('');
   };
 
-  const handleDeleteTemplate = (id: string) => {
-    saveTemplates(templates.filter(t => t.id !== id));
+  const handleDeleteTemplate = async (id: string) => {
+    setStorageError(null);
+    try {
+      await deleteTemplate(id);
+    } catch (error) {
+      setStorageError(toUserMessage(error));
+      return;
+    }
+
+    setTemplates(templates.filter(t => t.id !== id));
     if (templateId === id) setTemplateId(null);
   };
 
@@ -345,6 +359,14 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     const dataFile = dataFiles.find(f => f.id === dataFileId);
     if (!template || !dataFile) return;
 
+    let templateBytes: Uint8Array;
+    try {
+      templateBytes = new Uint8Array(await template.bytes.arrayBuffer());
+    } catch {
+      setMergeError('The saved template could not be read. Upload it again.');
+      return;
+    }
+
     setValidation(validatePlaceholders(template.placeholderNames, dataFile.columns));
     setMergeError(null);
     setMergeReport(null);
@@ -352,7 +374,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     setIsGenerating(true);
 
     const run = startMerge(
-      base64ToBytes(template.content),
+      templateBytes,
       dataFile.rows,
       {
         missing: 'keep',
@@ -507,6 +529,12 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
           {mergeError && (
             <div role="alert" className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               {mergeError}
+            </div>
+          )}
+
+          {storageError && (
+            <div role="alert" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+              {storageError}
             </div>
           )}
 
