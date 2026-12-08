@@ -1,5 +1,7 @@
 export type AppErrorCode =
   | 'FILE_TYPE_UNSUPPORTED'
+  | 'DATA_INVALID'
+  | 'DATA_NO_ROWS'
   | 'DOCX_INVALID'
   | 'DOCX_TOO_LARGE'
   | 'MERGE_FAILED'
@@ -23,7 +25,7 @@ export function toUserMessage(error: unknown): string {
     return error.hint ? `${error.message} ${error.hint}` : error.message;
   }
   if (error instanceof Error && error.message) {
-    return `Something went wrong while merging. ${error.message}`;
+    return `Something went wrong. ${error.message}`;
   }
-  return 'Something went wrong while merging. Try again, or use a smaller template.';
+  return 'Something went wrong. Try again, or use a smaller file.';
 }

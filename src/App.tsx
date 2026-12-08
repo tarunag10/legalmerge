@@ -4,8 +4,8 @@ import { toUserMessage } from './lib/errors';
 import { detectPlaceholders } from './lib/docx/validate';
 import type { MergeIssue } from './lib/docx/merge';
 import { DEFAULT_FILE_NAME_PATTERN, MergeCancelled } from './lib/merge/engine';
-import { startMerge } from './lib/merge/client';
-import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
+import { startMerge } from './lib/merge/client';import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
+import { parseDataFile } from './lib/data/file';
 
 // Types
 interface Template {
@@ -109,60 +109,6 @@ function validatePlaceholders(templatePlaceholders: string[], csvColumns: string
   }
   const extra = csvColumns.filter(c => !templateLower.includes(c.toLowerCase()));
   return { matched, unmatched, extra };
-}
-
-function parseXLSX(file: File): Promise<{ columns: string[]; rows: Record<string, string>[] }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const data = new Uint8Array(reader.result as ArrayBuffer);
-        const zip = await JSZip.loadAsync(data);
-        const sheetXml = await zip.file('xl/worksheets/sheet1.xml')?.async('string');
-        if (!sheetXml) {
-          reject(new Error('No sheet found'));
-          return;
-        }
-        const rowMatches = sheetXml.match(/<row[^>]*>(.*?)<\/row>/g) || [];
-        if (rowMatches.length < 2) {
-          resolve({ columns: [], rows: [] });
-          return;
-        }
-        const headerRow = rowMatches[0];
-        if (!headerRow) {
-          resolve({ columns: [], rows: [] });
-          return;
-        }
-        const headerMatch = headerRow.match(/<c[^>]*>(<v>[^<]*<\/v>)?/g) || [];
-        const columns: string[] = [];
-        for (const h of headerMatch) {
-          const vMatch = h.match(/<v>([^<]+)<\/v>/);
-          if (vMatch) {
-            columns.push(vMatch[1]);
-          }
-        }
-        const rows: Record<string, string>[] = [];
-        for (let i = 1; i < rowMatches.length; i++) {
-          const cellMatches = rowMatches[i].match(/<c[^>]*>(<v>[^<]*<\/v>)?/g) || [];
-          const row: Record<string, string> = {};
-          cellMatches.forEach((c, j) => {
-            const vMatch = c.match(/<v>([^<]+)<\/v>/);
-            if (vMatch && columns[j]) {
-              row[columns[j]] = vMatch[1];
-            }
-          });
-          if (Object.keys(row).length > 0) {
-            rows.push(row);
-          }
-        }
-        resolve({ columns, rows });
-      } catch {
-        reject(new Error('Failed to parse XLSX'));
-      }
-    };
-    reader.onerror = reject;
-    reader.readAsArrayBuffer(file);
-  });
 }
 
 export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavigate: (page: 'home' | 'guide') => void; darkMode?: boolean; onToggleDarkMode?: () => void }) {
@@ -292,25 +238,22 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     if (f) await loadTemplateFile(f);
   }, [loadTemplateFile]);
 
+  const loadDataFile = useCallback(async (f: File) => {
+    setMergeError(null);
+    try {
+      setParsedData(await parseDataFile(f));
+    } catch (error) {
+      setParsedData(null);
+      setMergeError(toUserMessage(error));
+    }
+  }, []);
+
   const handleDataDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     setDataDragging(false);
     const f = e.dataTransfer.files[0];
-    if (!f) return;
-    
-    if (f.name.endsWith('.xlsx')) {
-      try {
-        const parsed = await parseXLSX(f);
-        setParsedData(parsed);
-      } catch {
-        console.error('Failed to parse XLSX');
-      }
-    } else {
-      const reader = new FileReader();
-      reader.onload = (ev) => parseCSV(ev.target?.result as string);
-      reader.readAsText(f);
-    }
-  }, []);
+    if (f) await loadDataFile(f);
+  }, [loadDataFile]);
 
   const handleDragEnter = useCallback((e: React.DragEvent, type: 'template' | 'data') => {
     e.preventDefault();
@@ -374,37 +317,9 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     if (templateId === id) setTemplateId(null);
   };
 
-  const parseCSV = (text: string) => {
-    const lines = text.split('\n').filter(l => l.trim());
-    if (lines.length < 2) return;
-    const delim = lines[0].includes('\t') ? '\t' : ',';
-    const cols = lines[0].split(delim).map(c => c.trim().replace(/^["']|["']$/g, ''));
-    const rows: Record<string, string>[] = [];
-    for (let i = 1; i < lines.length; i++) {
-      const vals = lines[i].split(delim).map(v => v.trim().replace(/^["']|["']$/g, ''));
-      const row: Record<string, string> = {};
-      cols.forEach((c, j) => row[c] = vals[j] || '');
-      rows.push(row);
-    }
-    setParsedData({ columns: cols, rows });
-  };
-
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
-    if (!f) return;
-    
-    if (f.name.endsWith('.xlsx')) {
-      try {
-        const parsed = await parseXLSX(f);
-        setParsedData(parsed);
-      } catch {
-        console.error('Failed to parse XLSX');
-      }
-    } else {
-      const reader = new FileReader();
-      reader.onload = (ev) => parseCSV(ev.target?.result as string);
-      reader.readAsText(f);
-    }
+    if (f) await loadDataFile(f);
   };
 
   const handleSaveData = () => {

@@ -15,6 +15,8 @@ npm run build    # typecheck + production build
 Known state: the merge engine works for the document body, headers, footers and text boxes,
 including placeholders that Word splits across runs. The merge runs in a Web Worker with progress
 and a Cancel button. Each run also builds a `merge-report.json` with the SHA-256 hash of the
-template, the data, and every output, plus the issues found. It is covered by 52 unit tests. Still
-to do: read real `.xlsx` files, and replace the `localStorage` storage. See
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the defect register and the phases.
+template, the data, and every output, plus the issues found. Data files are read with Papa Parse
+(`.csv`, `.tsv`, `.txt`) and SheetJS (`.xlsx`), so quoted commas, a byte order mark, CRLF line
+endings and Excel shared strings all work. It is covered by 83 unit tests. Still to do: replace the
+`localStorage` storage. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the defect
+register and the phases.
