@@ -1,0 +1,161 @@
+/**
+ * Reading and rewriting text inside WordprocessingML.
+ *
+ * Word stores text in `<w:t>` nodes. One visible placeholder can be split over
+ * several `<w:t>` nodes when Word splits a run (formatting, proofing marks,
+ * autocorrect, tracked changes). We therefore project all text of a part into
+ * one string, match there, and write the result back into the nodes that the
+ * match covers.
+ *
+ * Structural tags add a boundary character to the projection. A placeholder can
+ * never match across a paragraph, cell, row, tab or line break.
+ */
+
+export const BOUNDARY = '\u0000';
+
+export type XmlTextNode = {
+  /** Source offset of the whole `<w:t ...>...</w:t>` element. */
+  fullStart: number;
+  fullEnd: number;
+  /** Offsets of this node's text inside the projection. */
+  textStart: number;
+  textEnd: number;
+};
+
+const TOKEN =
+  /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:(?:p|br|cr|tab|tc|tr)\b[^>]*?\/?>|<\/w:(?:p|tc|tr)>/g;
+
+/** Split a part into its text nodes and a searchable text projection. */
+export function parseRuns(xml: string): { nodes: XmlTextNode[]; projection: string } {
+  const nodes: XmlTextNode[] = [];
+  const chunks: string[] = [];
+  let length = 0;
+
+  TOKEN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = TOKEN.exec(xml)) !== null) {
+    if (match[1] !== undefined) {
+      const openEnd = xml.indexOf('>', match.index) + 1;
+      const text = decodeXmlText(match[1]);
+      nodes.push({
+        fullStart: match.index,
+        fullEnd: match.index + match[0].length,
+        textStart: length,
+        textEnd: length + text.length,
+      });
+      chunks.push(text);
+      length += text.length;
+    } else {
+      chunks.push(BOUNDARY);
+      length += 1;
+    }
+    // Guard against a zero-length match loop.
+    if (match[0].length === 0) TOKEN.lastIndex += 1;
+  }
+
+  return { nodes, projection: chunks.join('') };
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+};
+
+export function decodeXmlText(value: string): string {
+  if (!value.includes('&')) return value;
+  return value.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, body: string) => {
+    if (body.startsWith('#x') || body.startsWith('#X')) {
+      const code = Number.parseInt(body.slice(2), 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+    }
+    if (body.startsWith('#')) {
+      const code = Number.parseInt(body.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+    }
+    return NAMED_ENTITIES[body] ?? whole;
+  });
+}
+
+export function escapeXmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** XML 1.0 forbids these characters, even escaped. */
+const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
+export function sanitizeValue(value: string): { text: string; removed: number } {
+  const found = value.match(INVALID_XML_CHARS);
+  return {
+    text: value.replace(INVALID_XML_CHARS, ''),
+    removed: found ? found.length : 0,
+  };
+}
+
+/**
+ * Build a `<w:t>` element for a value. Newlines become `<w:br/>` so that
+ * multi-line addresses render as separate lines instead of being flattened.
+ */
+export function renderTextNode(text: string): string {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  return lines
+    .map((line) => `<w:t xml:space="preserve">${escapeXmlText(line)}</w:t>`)
+    .join('<w:br/>');
+}
+
+export type Replacement = { start: number; end: number; value: string };
+
+/**
+ * Apply replacements to one slice of the projection. A value is written only in
+ * the node where its placeholder starts, so a match that spans nodes collapses
+ * into the first node and empties the rest.
+ */
+export function applyReplacementsToSlice(
+  slice: string,
+  base: number,
+  replacements: Replacement[],
+): string {
+  let out = '';
+  let cursor = 0;
+
+  for (const replacement of replacements) {
+    const start = replacement.start - base;
+    const end = replacement.end - base;
+    if (end <= 0) continue;
+    if (start >= slice.length) break;
+
+    if (start > cursor) out += slice.slice(cursor, start);
+    if (start >= 0) out += replacement.value;
+    cursor = Math.max(cursor, Math.min(end, slice.length));
+  }
+
+  out += slice.slice(cursor);
+  return out;
+}
+
+/** Rewrite the part, touching only nodes whose text changed. */
+export function rewritePart(
+  xml: string,
+  nodes: XmlTextNode[],
+  projection: string,
+  replacements: Replacement[],
+): string {
+  if (replacements.length === 0) return xml;
+
+  let out = xml;
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const node = nodes[i];
+    if (!node) continue;
+    const slice = projection.slice(node.textStart, node.textEnd);
+    const next = applyReplacementsToSlice(slice, node.textStart, replacements);
+    if (next === slice) continue;
+    out = out.slice(0, node.fullStart) + renderTextNode(next) + out.slice(node.fullEnd);
+  }
+  return out;
+}

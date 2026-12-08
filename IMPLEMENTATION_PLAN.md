@@ -1,0 +1,618 @@
+# LegalMerge: deep analysis and production readiness plan
+
+Status: analysis baseline, 2026-12-08
+Scope: `tarunag10/legalmerge`, branch `main`, commit `f6a1f44`
+Author note: every claim about current behavior below was read from the source or reproduced with a script. Commands and results are in section 2.5.
+
+---
+
+## 1. Verdict
+
+LegalMerge is a 1,086-line single-page React app that promises client-side Word mail merge.
+The build passes. The privacy claim holds: the app makes no network calls after load.
+But the core feature does not work. The merge step replaces placeholders inside a **base64
+string**, not inside the `.docx` package. No document ever changes. Every "generated" file is a
+byte-identical copy of the template.
+
+That single defect means the app is a polished shell, not a tool. Around it are the usual
+production gaps: no tests, no CI, no error surface, no licence, a README with the wrong names,
+a hand-rolled XLSX parser that cannot read real Excel files, and storage that silently fails
+when the browser quota is reached.
+
+The work below turns it into a tool that two different audiences can trust: people who run
+their own quality checks ("with evals") and people who just need a correct document ("without
+evals"). Estimate: **20 to 27 person-days** for a production-ready v1.0, with the merge engine
+first at roughly 4 to 6 days.
+
+---
+
+## 2. What exists today
+
+### 2.1 Inventory
+
+| Path | Lines | Role |
+| --- | --- | --- |
+| `index.html` | 12 | Single entry, title `LegalMerge`, no meta description, no OG tags |
+| `src/main.tsx` | 58 | Hand-rolled page switch (`home` / `guide`), dark-mode state, `localStorage` key `legalmerge_darkmode` |
+| `src/App.tsx` | 1,086 | Whole product: parsing, storage, merge, ZIP, UI for 4 steps and 2 modals |
+| `src/Guide.tsx` | 478 | Long-form documentation page |
+| `src/styles/app.css` | 84 | Tailwind v4 import, dark variant, and a block of `.dark .bg-white` style overrides |
+| `vite.config.ts` | 14 | Tailwind + React. `css.darkMode` is inert in Tailwind v4 |
+| `vercel.json` | 5 | SPA rewrite only, no headers |
+| `package.json` | 30 | React 19, JSZip 3.10, Vite 7, TS 5.9. No test, lint or CI script |
+
+No `.github`, no tests, no linter, no formatter, no `LICENSE`, no `SECURITY.md`, no `CHANGELOG`.
+`README.md` is the one line `# cto-tanstack-convex`, which does not match the product or the
+package name. `CLAUDE.md` is a Convex style guide for a stack this repo does not use.
+
+### 2.2 Data flow as built
+
+1. **Template step** (`App.tsx:284`). User picks or drops a `.docx`. The file is read to base64
+   (`fileToBase64`, line 35), the zip is unzipped with JSZip, `word/document.xml` is scanned with
+   `/<w:t[^>]*>([^<]*)<\/w:t>/g`, and `{{...}}` matches become the placeholder list
+   (`detectPlaceholders`, line 115).
+2. **Save** (`handleSaveTemplate`, line 353). The base64 string and the placeholder names go into
+   `localStorage.legalmerge_templates` as JSON.
+3. **Data step** (`parseCSV` line 399, `parseXLSX` line 142). CSV is split on `,` or tab with
+   `String.split`. XLSX is parsed by regex against `xl/worksheets/sheet1.xml`.
+4. **Generate** (`handleGenerate`, line 450). For each row, `let content = template.content`
+   (line 459) then `content.replace(/\{\{key\}\}/gi, value)` (line 464) on that base64 string.
+5. **Download** (`downloadBase64` line 47, `downloadAsZip` line 495). Each document is
+   `atob`-decoded into a `Uint8Array` and downloaded, or zipped with JSZip.
+
+### 2.3 Confirmed defects, with evidence
+
+Severity: **P0** blocks the product, **P1** breaks trust or data, **P2** polish and reach.
+
+| # | Sev | Defect | Where | Evidence |
+| --- | --- | --- | --- | --- |
+| 1 | P0 | Merge is a no-op. Placeholders are searched in base64 text. | `App.tsx:459-465` | Script: base64 changed = false, extracted text still `Dear {{ClientName}},` |
+| 2 | P0 | Split-run placeholders are not handled. Word splits `{{ClientName}}` across `<w:r>` runs when the user formats, types or autocorrects. | `App.tsx:101`, `App.tsx:464` | Any regex on the raw XML or on the joined text misses these |
+| 3 | P0 | Merge never touches headers, footers, text boxes, footnotes or tables in separate parts. A case number in the page header is the most common legal use. | `App.tsx:455-490` | Only `template.content` (the whole base64) is processed, so no part is processed at all |
+| 4 | P1 | XLSX parser cannot read real files. It reads only `<v>` values, so text cells appear as shared-string indexes; it assumes `sheet1.xml` and positional cells, so gaps shift columns. | `parseXLSX`, line 142 | Code review; shared strings are never read |
+| 5 | P1 | CSV parser is not RFC 4180. Quoted commas, quoted newlines, escaped quotes and CRLF all break. | `parseCSV`, line 399 | Splits on the delimiter character |
+| 6 | P1 | Storage silently fails at the ~5 MB `localStorage` quota. Base64 adds 33 percent, so ~3 templates can fill it. The only signal is a `console.error`. | `saveToStorage`, line 68 | Code review |
+| 7 | P1 | Default filename pattern `{{Name}}_{{Index}}` with no `Name` column yields `_1.docx`, not the documented `Document_1.docx`. | line 220, 468 | Code review |
+| 8 | P1 | Duplicate output names silently overwrite each other in the ZIP. | `downloadAsZip`, line 495 | `zip.file` replaces by name |
+| 9 | P1 | Delete is immediate and irreversible, for templates and for data sets, with no confirmation and no undo. | lines 394, 445 | Code review |
+| 10 | P1 | Every failure path ends in `console.error` or nothing: bad DOCX, bad XLSX, empty file, quota, worker failure. The user sees no message. | multiple | No toast, no error state, no boundary |
+| 11 | P1 | Filename values are sanitised; the literal parts of the pattern are not. `../x` and reserved Windows names pass through. | line 468 | Code review |
+| 12 | P2 | The guide makes false claims: placeholders are replaced, `Document_1.docx` fallback, quote-safe CSV, batch guidance under 500 rows that nothing enforces. | `Guide.tsx` | Compare with defects 1, 5, 7 |
+| 13 | P2 | Dark mode overrides utilities: `.dark .bg-gray-900` becomes near-white, so a selected template card and the primary buttons render white text on a near-white background. Page background `#f5f5f7` is hard-coded and never darkens. | `app.css:16-70` | Code review |
+| 14 | P2 | Accessibility: clickable `div`s (template and data cards) have no role or tab stop; icon buttons have `title` but no `aria-label`; the modal has no `role="dialog"`, no focus trap, no Escape; progress steps are unlabeled buttons; `.using-mouse * { outline: none }` kills focus rings; muted text is `gray-400` on white (~2.6:1). | `App.tsx:580-760`, `app.css:78` | Code review |
+| 15 | P2 | No `main` landmark, no skip link, no `aria-live` for "Detecting...", "Creating ZIP...", generation result. | `App.tsx:520+` | Code review |
+| 16 | P2 | Dead code and state: `useRef` imported but unused, `templateIds` never read, `downloadBase64` always uses the DOCX MIME type, `css.darkMode` does nothing. | lines 1, 217, 47, `vite.config.ts` | Code review |
+| 17 | P2 | No file validation. Any file renamed `.docx` is accepted; a zip with no `word/document.xml` gives an empty placeholder list and a template that silently does nothing. | line 297 | Code review |
+| 18 | P2 | Large-batch work runs on the main thread with no progress or cancel. 1,000 rows freeze the tab. | `handleGenerate` | Code review |
+| 19 | P2 | No template body preview, no data table preview, no column-to-placeholder mapping. Users must edit the CSV when names differ. | UI | Code review |
+| 20 | P2 | No SEO or sharing metadata, no `robots.txt`, no OG image, no manifest, no offline support. | `index.html` | Code review |
+
+### 2.4 False documentation
+
+`Guide.tsx` was written against the intended behavior, not the built behavior. It states:
+"finds every `{{Placeholder}}`... replaces it with the matching column value" (defect 1),
+"falls back to `Document_1.docx`" (defect 7), "The process is instant" (defect 18),
+"Templates and data files are saved in your browser's localStorage" without a quota warning
+(defect 6), and it documents `.csv` / `.tsv` while the UI also accepts `.xlsx` (defect 4).
+The guide is part of the product surface. It must move behind the same tests as the code.
+
+### 2.5 Checks performed
+
+```
+npm ci                     exit 0
+npm run build              exit 0, 34 modules, dist/assets/index-*.js 347.70 kB (102.21 kB gzip)
+node proof script          "base64 changed by App logic: false"
+                           "text after App merge: Dear {{ClientName}},"
+```
+
+Not tested here: a real Word file in a browser, a real Excel export, Safari and Firefox,
+`localStorage` quota behaviour on a real profile.
+
+---
+
+## 3. What a tool of this type must have
+
+Mail merge for legal and civic work is used by people who will send the output to a client, a
+court or a regulator. The bar is higher than for a demo.
+
+### 3.1 Correctness and document fidelity
+
+- Every supported document part is merged: body, headers, footers, text boxes, footnotes,
+  endnotes, table cells, nested tables.
+- Formatting survives: bold, font, size, colour, alignment, list numbering, links.
+- Split placeholders are merged, including those broken by proofing marks or tracked changes.
+- Values are XML-escaped; leading and trailing spaces are preserved.
+- Text remains valid OOXML. Word must open the file without a repair prompt. LibreOffice and
+  Google Docs must open it too.
+- Output is deterministic: same template, same data, same bytes, same names.
+- Every input defect has a defined outcome: keep the placeholder, blank it, or stop.
+
+### 3.2 Data handling
+
+- RFC 4180 CSV: quotes, embedded delimiters, embedded newlines, CRLF, BOM, UTF-8, UTF-16.
+- Real XLSX: shared strings, inline strings, dates, numbers, formulas cached values, multiple
+  sheets with a sheet picker, header row choice.
+- Header normalisation and a mapping table, so `Client Name` can feed `{{ClientName}}`.
+- Row limits with a clear warning, empty-row skipping, duplicate detection.
+- Cell preview before merge, with the first N rows shown.
+
+### 3.3 Storage and privacy
+
+- Store files as binary blobs in IndexedDB, never base64 in `localStorage`.
+- Quota-aware writes with a recoverable error and an export option.
+- Explicit data lifecycle: export, delete one, delete all, session-only mode.
+- A privacy statement that is true by test: no network request after first load, verified in CI.
+- No telemetry by default. Any error reporting is opt-in and scrubbed of file content.
+
+### 3.4 Reliability
+
+- Typed errors with a code, a user message and a next step.
+- Error boundary, toasts, and a visible status for every long action.
+- Merge in a Web Worker, with progress and cancel.
+- No silent data loss: confirm before delete, undo where possible.
+- Diagnostics export (version, browser, last error, no document content) for support.
+
+### 3.5 Accessibility and inclusion
+
+- WCAG 2.2 AA. Keyboard-complete. Visible focus. Semantic controls.
+- 4.5:1 text contrast, 3:1 for large text and UI borders.
+- Screen-reader announcements for status changes.
+- `prefers-reduced-motion`, `prefers-color-scheme`, 200 percent zoom, 320 px width.
+- Localised date and number formatting, RTL-safe layout, no text baked into images.
+
+### 3.6 Quality gates and evals
+
+- Unit tests for every parser and for the merge engine, with golden files.
+- A fixture corpus: 10 to 15 real-world DOCX files and 5 data files, including hostile ones.
+- Playwright end-to-end on the full flow, with axe checks.
+- A headless CLI (`legalmerge merge --template t.docx --data d.csv --out dir`) so a team can run
+  the same engine in CI and diff output. This is the feature for users "with evals".
+- A machine-readable run report (`merge-report.json`) with input hashes, output hashes, unresolved
+  placeholders and rules, so a team "without evals" can check a batch in one file.
+
+### 3.7 Delivery and operations
+
+- CI on every push: typecheck, lint, unit, e2e, a11y, bundle budget.
+- Immutable preview deploy per PR, production on tag.
+- Security headers, CSP, no inline scripts except the theme bootstrap.
+- Version shown in the UI, `CHANGELOG.md`, semver tag, rollback to the previous deploy.
+- `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, real `README.md`, issue templates.
+- Support path: in-app "Report a problem" that attaches diagnostics only.
+
+---
+
+## 4. Target architecture
+
+### 4.1 Shape
+
+Keep the static, no-backend model. It is the product's main selling point and it is honest.
+Do not add accounts, a database or an API in v1.
+
+```
+src/
+  main.tsx                  bootstrap, error boundary, theme bootstrap
+  app/
+    App.tsx                 layout + step shell only
+    routes.tsx              small hash router (/, /guide, /privacy)
+  features/
+    templates/              upload, list, rename, delete, preview, detection
+    data/                   upload, sheet pick, header row, mapping, preview
+    merge/                  configure, run, progress, results, download
+  lib/
+    docx/
+      package.ts            read/write OOXML container (JSZip wrapper)
+      text.ts               run-level text model, split-run repair, escaping
+      merge.ts              pure: mergeDocument(parts, values, options) -> parts
+      placeholders.ts       detection and normalisation
+      validate.ts           is this a DOCX, which parts exist, part inventory
+    data/
+      csv.ts                RFC 4180 parser
+      xlsx.ts               adapter over SheetJS, sheet and header selection
+      dataset.ts            column model, row normalisation, limits
+    storage/
+      db.ts                 IndexedDB schema and migrations
+      repositories.ts       templates, datasets, settings, jobs
+      migrate.ts            legacy localStorage to IndexedDB, idempotent
+    merge/
+      engine.ts             orchestrates template + dataset -> outputs
+      report.ts             merge-report.json builder
+      naming.ts             pattern expansion, sanitisation, collision suffixes
+      worker.ts             worker entry
+      client.ts             typed worker client with progress + cancel
+    security/
+      headers.ts            header values kept in sync with vercel.json
+      no-network.test.ts    guard test
+    errors.ts               AppError codes, user messages
+    logger.ts               ring buffer of redacted events
+  components/
+    ui/                     Button, Card, Dialog, Toast, Field, Progress, Table
+  styles/
+    tokens.css              semantic design tokens, light and dark
+    app.css                 Tailwind import + base
+tests/
+  unit/                     vitest
+  e2e/                      playwright
+fixtures/
+  templates/                .docx corpus
+  data/                     .csv, .tsv, .xlsx
+  golden/                   expected output hashes and extracted text
+packages/
+  cli/                      Node wrapper around lib/docx and lib/data
+```
+
+Rule for the refactor: move code, do not rewrite behavior that already works. The UI look is
+fine. The engine and the parsers are replaced.
+
+### 4.2 Merge engine contract
+
+```ts
+type MergeOptions = {
+  missing: 'keep' | 'blank' | 'error';
+  normalizeHeaderCase: boolean;
+  mapping: Record<string, string>;      // placeholder -> column
+  stripUnresolvedRuns: boolean;
+  deterministic: boolean;
+};
+
+type MergeIssue = {
+  code: 'UNRESOLVED_PLACEHOLDER' | 'SPLIT_RUN_REPAIRED' | 'EMPTY_VALUE' | 'INVALID_XML_CHAR';
+  part: string;
+  placeholder?: string;
+  row?: number;
+  detail?: string;
+};
+
+type MergeOutput = {
+  fileName: string;
+  bytes: Uint8Array;
+  sha256: string;
+  issues: MergeIssue[];
+};
+
+mergeRows(template: Uint8Array, rows: Row[], options: MergeOptions): Promise<MergeOutput[]>
+```
+
+Algorithm for the hard part, in order:
+
+1. Load the zip once. Keep an entry map of name to `Uint8Array`.
+2. Part inventory: `word/document.xml`, `word/header*.xml`, `word/footer*.xml`,
+   `word/footnotes.xml`, `word/endnotes.xml`. Merge each.
+3. For each part, parse into runs. A placeholder may span several `<w:t>` nodes. Build a text
+   projection over the part, map indices back to the nodes, and rewrite only the covered nodes:
+   value into the first, empty the rest. Copy the `w:rPr` of the first node so formatting is
+   stable.
+4. Escape `& < > "` in values. Add `xml:space="preserve"` when the value has edge spaces.
+   Reject control characters that XML 1.0 forbids, and report `INVALID_XML_CHAR`.
+5. Decide tracked-change behaviour and document it: text in `w:del` is not merged; text inside
+   `w:ins` is merged.
+6. Rebuild the zip per row from the cached entries. Only merged parts are re-serialised, so
+   images and styles are copied as-is. Use `DEFLATE` level 6 and a fixed entry order for
+   deterministic output.
+7. Naming: expand the pattern, sanitise per OS rules, collapse repeats, cut at 120 chars, add
+   `-2`, `-3` on collisions, always end in `.docx`.
+
+Unit tests for this module are the acceptance gate for the whole project.
+
+### 4.3 Storage schema
+
+IndexedDB database `legalmerge`, version 1:
+
+| Store | Key | Value |
+| --- | --- | --- |
+| `templates` | `id` | `{ id, name, fileName, bytes: Blob, sha256, sizeBytes, placeholders: string[], note, createdAt, updatedAt }` |
+| `datasets` | `id` | `{ id, name, sourceName, format, columns: string[], rowCount, rows: Blob (JSON), sheetName, headerRow, createdAt }` |
+| `settings` | `key` | `{ key, value }` |
+| `jobs` | `id` | `{ id, templateId, datasetId, options, status, counts, report, createdAt }` |
+
+`jobs` holds metadata only, never document bytes. Results live in memory and are cleared on
+leave, with an optional "keep last batch" that stores the ZIP blob.
+
+Legacy migration (`migrate.ts`): read `legalmerge_templates` and `legalmerge_datafiles`, decode,
+write to IndexedDB, then delete the legacy keys. Idempotent, and the result is shown in a
+one-time banner.
+
+### 4.4 Error model
+
+```ts
+type AppErrorCode =
+  | 'FILE_TYPE_UNSUPPORTED' | 'DOCX_INVALID' | 'DOCX_NO_BODY'
+  | 'DATA_UNREADABLE' | 'DATA_NO_HEADER' | 'DATA_TOO_MANY_ROWS'
+  | 'PLACEHOLDER_UNRESOLVED' | 'STORAGE_QUOTA' | 'STORAGE_BLOCKED'
+  | 'MERGE_FAILED' | 'MERGE_CANCELLED' | 'DOWNLOAD_FAILED';
+```
+
+Every `AppError` carries `code`, `message` (one sentence, plain English), `hint` (what to do
+next) and `detail` (for the diagnostics log only). One `<Toast>` region, one `aria-live`
+announcement, one log entry per error.
+
+---
+
+## 5. Implementation plan
+
+Estimates are for one experienced developer, including tests. Phases 0 to 2 are the critical
+path; the rest can overlap.
+
+### Phase 0: Guardrails (0.5 day)
+
+1. Add `lint`, `format`, `test`, `test:e2e`, `typecheck` scripts. Replace `build` with
+   `tsc --noEmit && vite build` (already correct, keep it).
+2. Add ESLint 9 flat config with `typescript-eslint`, `react-hooks`, `jsx-a11y`, and Prettier.
+3. Add `.github/workflows/ci.yml`: install from lockfile with `npm ci`, then typecheck, lint,
+   unit tests, build. Required for merge.
+4. Add `ErrorBoundary` in `main.tsx` and a crash screen with a "copy diagnostics" button.
+5. Delete dead code: `useRef` import, `templateIds`, `css.darkMode` in `vite.config.ts`.
+6. Fix `README.md` (product, stack, commands, privacy, plan link) and `package.json` metadata:
+   description, licence, repository, `engines.node >= 20`.
+
+Acceptance: CI green on a fresh clone; `npm run lint` clean; the app still builds.
+
+### Phase 1: Merge engine (4 to 6 days) — the fix that matters
+
+1. Create `lib/docx/package.ts`: load, list entries, read part, rebuild with cached entries.
+   Reject non-zip and zip-without-`word/document.xml` with `DOCX_INVALID`.
+2. Create `lib/docx/text.ts`: run segmentation, text projection, index mapping, escaping,
+   `xml:space` handling, control-character filtering.
+3. Create `lib/docx/merge.ts` and `lib/docx/placeholders.ts`. Detection must scan all merged
+   parts and repair split runs before matching, so `Guide` and merge agree.
+4. Add `lib/merge/naming.ts` with defaults: pattern `{{Name}}` if a `Name` or `Client` column
+   exists, else `Document_{{Index}}`. Sanitise, cap length, de-duplicate with `-2`.
+5. Add `lib/merge/report.ts`: `merge-report.json` with `appVersion`, `algorithmVersion`,
+   `templateSha256`, `datasetSha256`, `rowCount`, and per output `fileName`, `sha256`,
+   `issues[]`.
+6. Add `lib/merge/worker.ts` and `client.ts`. Progress messages every 25 rows, cancel flag,
+   transferable buffers.
+7. Add `lib/docx/validate.ts`: part inventory shown before merge ("body, 2 headers, 1 footer").
+
+Acceptance (all must pass):
+- `fixtures/templates/basic.docx` + 3 rows yields 3 files whose extracted text contains the row
+  values.
+- Header and footer placeholders are merged.
+- A template with a split placeholder is merged and reported as `SPLIT_RUN_REPAIRED`.
+- Output opens in Word, LibreOffice and Google Docs with no repair prompt (manual, recorded).
+- `ins`/`del` behaviour matches the documented rule.
+- Every `missing` mode has a test.
+- Values with `&`, `<`, `"`, newline and 300 non-ASCII characters round-trip.
+- 1,000-row run does not block the UI and reports progress.
+
+### Phase 2: Data ingestion (2 to 3 days)
+
+1. Replace `parseCSV` with an RFC 4180 parser (Papaparse) behind `lib/data/csv.ts`.
+   Detect delimiter, handle BOM, CRLF, quotes, embedded newlines, ragged rows.
+2. Replace `parseXLSX` with SheetJS in `lib/data/xlsx.ts`. Shared strings, inline strings,
+   cached formula values, dates as ISO strings, sheet picker, header-row picker.
+3. Add `lib/data/dataset.ts`: trim headers, dedupe header names, count rows, skip fully empty
+   rows, cap at 2,000 rows with `DATA_TOO_MANY_ROWS` and an override.
+4. Add `lib/data/mapping.ts`: case-insensitive, space/underscore-insensitive auto-map, with a
+   manual override table.
+5. Add a preview table (first 20 rows, virtualised) and a column stats panel (empty cells).
+
+Acceptance: the Excel export of a 500-row sheet with accented names, dates and one column of
+quoted commas merges correctly; a UTF-16 CSV loads; a CSV with a BOM loads; a file with no
+header fails with `DATA_NO_HEADER`, not a silent empty merge.
+
+### Phase 3: Storage and data lifecycle (2 to 3 days)
+
+1. Add `lib/storage/db.ts` and `repositories.ts` with IndexedDB (use `idb`), Blob storage.
+2. Rewrite save/load paths in `App`. Remove base64 from `localStorage`. Keep the base64 helper
+   only for reading legacy data.
+3. Add `migrate.ts` and the one-time banner.
+4. Handle `QuotaExceededError` and blocked storage with `STORAGE_QUOTA` / `STORAGE_BLOCKED`,
+   plus "export and delete" guidance.
+5. Add per-item rename, delete with a confirm dialog, and undo (5 s toast) for delete.
+6. Add "Delete all data" in a settings dialog, and a "session only" switch that skips writes.
+7. Add export of a saved data set to CSV and of a template to its original file.
+
+Acceptance: 20 templates and 5 data sets persist across reload; a forced quota failure shows a
+clear message and does not corrupt existing data; legacy keys migrate once and are removed;
+"delete all" leaves a clean profile.
+
+### Phase 4: Workflow for both audiences (3 to 4 days)
+
+1. **Preflight report** before merge: template parts, placeholders found, matched, unmatched,
+   extra columns, empty values per placeholder, duplicate names. Rendered as a list of
+   green/amber/red items with counts and a "proceed anyway" rule: red blocks, amber asks.
+2. **Result list** with search, per-document inline preview (extracted text), and issues per row.
+3. **Download options**: individual, ZIP, and ZIP plus `merge-report.json`. CSV summary option.
+4. **CLI** in `packages/cli` for CI use: same engine, exit code 1 on unresolved placeholders
+   when `--strict`. `--report` writes JSON. This is the "with evals" path.
+5. **Sample project** button that loads a bundled template and 3 rows, so a new user sees a
+   correct result in 10 seconds.
+6. Empty states with concrete next steps, and a first-run checklist.
+
+Acceptance: a first-time user completes the flow without reading the guide and gets 3 correct
+documents; a CI user runs the CLI twice and gets identical hashes; an amber preflight
+(unmatched placeholder) still allows merge with a recorded warning.
+
+### Phase 5: Accessibility and design system (2 to 3 days)
+
+1. Add `styles/tokens.css`: `--bg`, `--surface`, `--surface-2`, `--text`, `--text-muted`,
+   `--border`, `--accent`, `--accent-text`, `--danger`. Map them in `@theme` so utilities read
+   tokens. Delete the `.dark .bg-white`-style overrides in `app.css`.
+2. Theme: tri-state `system | light | dark`, `matchMedia` listener, and an inline bootstrap
+   script in `index.html` to avoid a flash. Replace hard-coded `bg-[#f5f5f7]`.
+3. Convert every clickable `div` to `button`; add `aria-current="step"` for the progress,
+   `aria-label` for icon-only buttons, `aria-live` for status text.
+4. Dialog component: `role="dialog"`, `aria-modal`, labelled by its title, focus trap, Escape,
+   focus return. Use it for edit and confirm.
+5. Remove the `outline: none` rule; add `:focus-visible` rings. Raise muted text to at least
+   `gray-600` on light and `gray-300` on dark. Check every pair with a contrast tool.
+6. Add landmarks (`header`, `main`, `footer`), a skip link, and reduced-motion rules for the
+   existing animations.
+7. Layout: verify 320 px to 1440 px, 200 percent zoom, no horizontal scroll except inside the
+   data table.
+
+Acceptance: axe reports zero violations on home, guide, dialog and results; full keyboard run
+from upload to download; every control reachable and labelled; both themes pass contrast; no
+flash on load.
+
+### Phase 6: Security and privacy hardening (1.5 to 2 days)
+
+1. `vercel.json` headers: `Content-Security-Policy` (no inline script except the theme
+   bootstrap via hash or nonce, `connect-src 'self'`, `img-src 'self' data:`),
+   `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `Permissions-Policy`,
+   `Strict-Transport-Security`, `X-Frame-Options: DENY`, cautious `Cross-Origin-Opener-Policy`.
+2. Add `lib/security/no-network.test.ts` that fails on any `fetch`, `XMLHttpRequest`, `sendBeacon`
+   or WebSocket use in `src`, with the honest exception list (none today).
+3. Add a strict import guard: no remote fonts, no CDN, no analytics.
+4. `npm audit` in CI, `npm ci` from lockfile, `overrides` where a transitive fix is needed.
+   Document the policy for dependency updates.
+5. Add CSP failure reporting to the console only, no external endpoint.
+6. Add a "Privacy" page: what is stored, where, how to delete it, what is never sent. Reword the
+   footer claim to "All processing stays in this browser tab" if any future feature sends data.
+
+Acceptance: CSP passes with no violations in the console on the full flow; the guard test fails
+when a `fetch` is added; headers verified with `curl -I` on a preview deploy.
+
+### Phase 7: Quality gates, evals and fixtures (3 to 4 days)
+
+1. Vitest units for `docx/*`, `data/*`, `merge/*`, `naming`, `report`. Target 85 percent lines in
+   `lib/`.
+2. Fixture corpus in `fixtures/`: plain letter, header/footer case number, table, text box,
+   split placeholder, tracked changes, RTL paragraph, 40-page document, corrupt zip, `.doc`
+   renamed to `.docx`, zero-byte file, zip bomb guard. Data: 1 row, 500 rows, quoted commas,
+   UTF-16, BOM, empty header, duplicate headers, dates, currency, 2,000 rows.
+3. Golden tests: store expected `sha256` per fixture in `fixtures/golden/manifest.json` and
+   extracted text snapshots. Regenerate only with an explicit script and a reviewable diff.
+4. Playwright: full happy path, missing placeholder, cancel mid-merge, quota error (mocked),
+   reload persistence, dark mode, keyboard-only flow. Axe on each page.
+5. Perf test: 500 rows x 60 kB template under 6 s on a laptop profile; report the number in CI
+   logs. Bundle budget: 300 kB gzip initial, enforced by a size check.
+6. Add `docs/EVALS.md`: how a team runs the engine in CI, how to read `merge-report.json`, how to
+   diff two runs, and the compatibility matrix.
+
+Acceptance: CI fails if a fixture hash changes; the a11y test fails when a label is removed; the
+CLI is exercised in CI against the fixtures.
+
+### Phase 8: Delivery, docs and launch (2 to 3 days)
+
+1. Vercel project settings: production branch `main`, preview per PR, Node 20, build
+   `npm run build`, output `dist`. Keep the SPA rewrite only for real routes.
+2. Version stamp: `__APP_VERSION__` from `package.json` shown in the footer and in the report.
+3. `CHANGELOG.md` (Keep a Changelog), semver tags, a release checklist in `docs/RELEASE.md`.
+4. `LICENSE` (choose with the owner: MIT or proprietary), `SECURITY.md` with a contact and a
+   7-day acknowledgement, `CONTRIBUTING.md`.
+5. SEO and sharing: description, canonical, OG/Twitter tags, 1200x630 OG image, `robots.txt`,
+   `sitemap.xml`. Analytics: none. If wanted later, privacy-friendly and opt-in only.
+6. Support: "Report a problem" link to GitHub issues with a prefilled template, plus a
+   diagnostics download (version, user agent, last 50 redacted log events, no file content).
+7. Update `Guide.tsx` and `docs/` to match tested behavior, add the limits table and the
+   compatibility matrix. Add a short "known limits" section.
+8. Launch checklist and a 30-minute smoke test on production, in a fresh browser with a real
+   `.docx` and a real `.xlsx`.
+
+Acceptance: production preview passes the smoke test; a tagged release can be rolled back to
+the previous deploy in one action; the guide has no statement that the tests do not support.
+
+### Optional Phase 9 (post v1.0, only if asked)
+
+- Native Word `MERGEFIELD` support alongside `{{...}}`.
+- Conditional blocks `{{#if Field}}...{{/if}}` and `{{#each}}`, with a safe, non-eval parser.
+- PDF output via a client-side converter (accept the bundle cost, or do it server-side and drop
+  the no-backend claim).
+- Shared template library. This needs a backend and accounts (Convex fits the existing
+  guidelines), and a new privacy statement. Do not add it quietly.
+- PWA install and offline cache.
+- i18n: UI strings, number and date formats, RTL.
+
+---
+
+## 6. Sequencing and effort
+
+| Phase | Work | Days | Depends on |
+| --- | --- | --- | --- |
+| 0 | Guardrails | 0.5 | — |
+| 1 | Merge engine | 4-6 | 0 |
+| 2 | Data ingestion | 2-3 | 0 |
+| 3 | Storage and lifecycle | 2-3 | 0 |
+| 4 | Workflow and CLI | 3-4 | 1,2,3 |
+| 5 | Accessibility and tokens | 2-3 | 0 |
+| 6 | Security headers and guards | 1.5-2 | 0 |
+| 7 | Evals and fixtures | 3-4 | 1,2,4 |
+| 8 | Delivery and launch | 2-3 | all |
+| **Total** | | **20-27** | |
+
+Milestones:
+- **M1, honest tool (day 7):** phases 0, 1. Merge works, tested, reported. The guide is corrected
+  or marked beta.
+- **M2, usable tool (day 13):** phases 2, 3. Real Excel, real storage, no silent failures.
+- **M3, trustworthy tool (day 20):** phases 4 to 6. Preflight, CLI, a11y, CSP.
+- **M4, v1.0 (day 25):** phases 7, 8. Golden files, e2e, docs, release.
+
+Quick wins for the first 48 hours, if a full phase cannot start today:
+1. Disable the Generate button or show a "beta: merge not yet reliable" banner until Phase 1
+   lands. Shipping a no-op merge is worse than shipping nothing.
+2. Add the error boundary and visible error messages (defects 10, 6).
+3. Fix the filename fallback (defect 7) and collision suffixes (defect 8).
+4. Confirm before delete (defect 9).
+5. Fix the dark-mode contrast inversion and remove `outline: none` (defects 13, 14).
+6. Correct `README.md` and the false claims in `Guide.tsx` (defect 12).
+
+---
+
+## 7. Test and eval strategy in detail
+
+**Unit (Vitest, jsdom not needed for lib).** Pure functions only. No DOM, no network, no clock.
+`now` and hashing injected so tests are deterministic.
+
+**Golden files.** `fixtures/templates` paired with `fixtures/data`. Each pair has an expected
+`manifest.json` with output names and `sha256` of each document, plus a text-extraction snapshot
+for human review. A hash change means either a bug or an intended change; both need a diff.
+This is the mechanism that protects users "with evals": the same corpus can be run against the
+hosted app and against the CLI.
+
+**Compatibility matrix (manual, per release).** Word 365 Windows, Word 365 Mac, Word 2019,
+LibreOffice 24, Google Docs upload, Pages import. Columns: opens, text correct, formatting
+kept, header merged. Record results in `docs/COMPATIBILITY.md`. Any "repair" prompt is a
+release blocker.
+
+**Property tests.** For random values from a hostile alphabet (control chars, emoji, RTL,
+combining marks, 1 MB string), merge then extract then assert the value is present exactly once.
+
+**Fuzzing.** Mutate a valid DOCX at byte level, expect `DOCX_INVALID` or success, never a hang
+or an unhandled rejection. Cap zip entry count and total uncompressed size to stop zip bombs.
+
+**Accessibility.** axe-core in Playwright on all pages and the dialog, plus one manual
+screen-reader pass (VoiceOver or NVDA) per release.
+
+**Performance.** Fixed fixture, measured in CI: 1 row, 100 rows, 500 rows. Fail if 500 rows
+exceeds 6 s or if the main thread is blocked longer than 100 ms.
+
+**Privacy.** Guard test for network APIs; a Playwright assertion that
+`page.on('request')` sees no external host during a full run.
+
+---
+
+## 8. Risks and open questions
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| OOXML merge is harder than expected (fields, content controls, altChunk) | Schedule slip in Phase 1 | Time-box to the part matrix in 4.2; report unsupported constructs in preflight instead of guessing |
+| Picking a parser library adds supply-chain and bundle weight | Security review, size | Pin versions, run `npm audit`, dynamic-import SheetJS only on `.xlsx`, check bundle budget |
+| `localStorage` users lose data during the IndexedDB move | Trust | Idempotent migration that keeps legacy keys until a verified read-back |
+| Big batches exhaust memory (results held as `Uint8Array`) | Crash | Stream ZIP generation, cap in-memory results, offer "generate and download in chunks" |
+| False privacy claims create legal exposure | Reputation | Test the claim, state it precisely, add the privacy page |
+| The owner wants a backend later (sharing, teams) | Architecture churn | Keep the engine pure and portable; add the backend as a separate phase with a new privacy statement |
+
+Open questions for the owner:
+1. Licence: MIT or proprietary? The plan needs one to add `LICENSE`.
+2. Is `.xlsx` a must-have for v1, or can it ship after the merge fix? It changes the schedule.
+3. Should the app support native Word `MERGEFIELD` fields, or stay with `{{...}}` only?
+4. Is 2,000 rows the right cap, or is there a known worst case (barristers' chambers, court
+   lists, bulk notices)?
+5. Does any user need an audit trail that survives the browser (a downloadable signed report),
+   or is `merge-report.json` enough?
+
+---
+
+## 9. Definition of done for v1.0
+
+- Merge is correct for every construct in 4.2, proven by golden fixtures.
+- Real `.csv`, `.tsv` and `.xlsx` load, preview and merge; failures are explicit.
+- Storage is IndexedDB with migration, quota handling and "delete all".
+- Every failure shows one plain-English message with a next step.
+- WCAG 2.2 AA verified by axe plus one manual run; both themes pass contrast.
+- CSP and headers verified on the deployed URL; the no-network test is green.
+- CI enforces typecheck, lint, unit, e2e, a11y and bundle budget.
+- CLI and `merge-report.json` documented in `docs/EVALS.md`.
+- `README`, guide, changelog, licence, security policy and compatibility matrix are current.
+- A tagged release can be rolled back in one action, and the smoke test is recorded.

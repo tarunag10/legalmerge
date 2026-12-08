@@ -1,5 +1,9 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import JSZip from 'jszip';
+import { toUserMessage } from './lib/errors';
+import { detectPlaceholders } from './lib/docx/validate';
+import type { MergeIssue } from './lib/docx/merge';
+import { DEFAULT_FILE_NAME_PATTERN, mergeRows } from './lib/merge/engine';
 
 // Types
 interface Template {
@@ -27,9 +31,12 @@ interface DataFile {
 
 interface GeneratedDoc {
   fileName: string;
-  content: string;
+  bytes: Uint8Array;
   previewText: string;
+  issues: MergeIssue[];
 }
+
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 // Helper functions
 function fileToBase64(file: File): Promise<string> {
@@ -44,12 +51,16 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-function downloadBase64(base64: string, fileName: string) {
-  const bytes = atob(base64);
-  const numbers = new Array(bytes.length);
-  for (let i = 0; i < bytes.length; i++) numbers[i] = bytes.charCodeAt(i);
-  const array = new Uint8Array(numbers);
-  const blob = new Blob([array], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+function base64ToBytes(base64: string): Uint8Array {
+  const text = atob(base64);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
+
+function downloadBytes(bytes: Uint8Array, fileName: string, type: string = DOCX_MIME) {
+  const copy = new Uint8Array(bytes);
+  const blob = new Blob([copy], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -79,47 +90,6 @@ function loadFromStorage<T>(key: string): T | null {
     return item ? JSON.parse(item) as T : null;
   } catch {
     return null;
-  }
-}
-
-function extractTextFromDocx(base64: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const bytes = atob(base64);
-    const nums = new Array(bytes.length);
-    for (let i = 0; i < bytes.length; i++) nums[i] = bytes.charCodeAt(i);
-    const array = new Uint8Array(nums);
-    const blob = new Blob([array], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const zip = await JSZip.loadAsync(reader.result as unknown as Blob);
-        const documentXml = await zip.file('word/document.xml')?.async('string');
-        if (!documentXml) {
-          resolve('');
-          return;
-        }
-        const textMatches = documentXml.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || [];
-        const text = textMatches
-          .map(match => match.replace(/<[^>]*>/g, ''))
-          .join(' ');
-        resolve(text);
-      } catch {
-        resolve('');
-      }
-    };
-    reader.onerror = reject;
-    reader.readAsArrayBuffer(blob);
-  });
-}
-
-async function detectPlaceholders(base64: string): Promise<string[]> {
-  try {
-    const text = await extractTextFromDocx(base64);
-    const matches = text.match(/\{\{([^}]+)\}\}/g) || [];
-    const placeholders = [...new Set(matches.map(m => m.replace(/[{}]/g, '').trim()))];
-    return placeholders;
-  } catch {
-    return [];
   }
 }
 
@@ -206,6 +176,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [parsedData, setParsedData] = useState<{ columns: string[]; rows: Record<string, string>[] } | null>(null);
   const [placeholders, setPlaceholders] = useState('');
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
   const [detectedPlaceholders, setDetectedPlaceholders] = useState<string[]>([]);
   const [isDetecting, setIsDetecting] = useState(false);
   const [templateDragging, setTemplateDragging] = useState(false);
@@ -281,38 +253,39 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   };
 
   // Handlers
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (f) {
-      setFile(f);
-      setTemplateName(f.name.replace(/\.[^/.]+$/, ''));
-      setIsDetecting(true);
-      const base64 = await fileToBase64(f);
-      const detected = await detectPlaceholders(base64);
+  const loadTemplateFile = useCallback(async (f: File) => {
+    if (!/\.docx$/i.test(f.name)) {
+      setMergeError('Choose a .docx file. .doc, PDF and other formats are not supported.');
+      return;
+    }
+    setMergeError(null);
+    setFile(f);
+    setTemplateName(f.name.replace(/\.[^/.]+$/, ''));
+    setIsDetecting(true);
+    try {
+      const detected = await detectPlaceholders(new Uint8Array(await f.arrayBuffer()));
       setDetectedPlaceholders(detected);
-      if (detected.length > 0) {
-        setPlaceholders(detected.join(', '));
-      }
+      if (detected.length > 0) setPlaceholders(detected.join(', '));
+    } catch (error) {
+      setFile(null);
+      setDetectedPlaceholders([]);
+      setMergeError(toUserMessage(error));
+    } finally {
       setIsDetecting(false);
     }
+  }, []);
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (f) await loadTemplateFile(f);
   };
 
   const handleTemplateDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     setTemplateDragging(false);
     const f = e.dataTransfer.files[0];
-    if (!f || !f.name.endsWith('.docx')) return;
-    setFile(f);
-    setTemplateName(f.name.replace(/\.[^/.]+$/, ''));
-    setIsDetecting(true);
-    const base64 = await fileToBase64(f);
-    const detected = await detectPlaceholders(base64);
-    setDetectedPlaceholders(detected);
-    if (detected.length > 0) {
-      setPlaceholders(detected.join(', '));
-    }
-    setIsDetecting(false);
-  }, []);
+    if (f) await loadTemplateFile(f);
+  }, [loadTemplateFile]);
 
   const handleDataDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
@@ -447,46 +420,35 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     if (dataFileId === id) setDataFileId(null);
   };
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     const template = templates.find(t => t.id === templateId);
     const dataFile = dataFiles.find(f => f.id === dataFileId);
     if (!template || !dataFile) return;
 
-    const validationResult = validatePlaceholders(template.placeholderNames, dataFile.columns);
-    setValidation(validationResult);
+    setValidation(validatePlaceholders(template.placeholderNames, dataFile.columns));
+    setMergeError(null);
+    setIsGenerating(true);
 
-    const generated: GeneratedDoc[] = dataFile.rows.map((row, i) => {
-      let content = template.content;
+    try {
+      const outputs = await mergeRows(base64ToBytes(template.content), dataFile.rows, {
+        missing: 'keep',
+        fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
+      });
 
-      // Replace placeholders
-      for (const [key, value] of Object.entries(row)) {
-        const regex = new RegExp(`\\{\\{${key.trim()}\\}\\}`, 'gi');
-        content = content.replace(regex, value);
-      }
-
-      // Generate filename using custom pattern
-      let fileName = fileNamePattern
-        .replace(/\{\{Index\}\}/g, String(i + 1))
-        .replace(/\{\{RowNum\}\}/g, String(i + 1));
-      
-      for (const [key, value] of Object.entries(row)) {
-        const regex = new RegExp(`\\{\\{${key.trim()}\\}\\}`, 'gi');
-        fileName = fileName.replace(regex, value.replace(/[^a-zA-Z0-9]/g, '_'));
-      }
-      
-      if (!fileName.includes('.docx')) {
-        fileName = (fileName || 'Document') + '.docx';
-      } else {
-        fileName = fileName.replace(/\.docx$/, '') + '.docx';
-      }
-
-      const previewText = Object.entries(row).map(([k, v]) => `${k}: ${v}`).join(' | ');
-
-      return { fileName, content, previewText };
-    });
-
-    setDocs(generated);
-    setStep(4);
+      setDocs(outputs.map((output, i) => ({
+        fileName: output.fileName,
+        bytes: output.bytes,
+        issues: output.issues,
+        previewText: Object.entries(dataFile.rows[i] ?? {})
+          .map(([key, value]) => `${key}: ${value}`)
+          .join(' | '),
+      })));
+      setStep(4);
+    } catch (error) {
+      setMergeError(toUserMessage(error));
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const downloadAsZip = async () => {
@@ -494,10 +456,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     try {
       const zip = new JSZip();
       docs.forEach(d => {
-        const bytes = atob(d.content);
-        const nums = new Array(bytes.length);
-        for (let i = 0; i < bytes.length; i++) nums[i] = bytes.charCodeAt(i);
-        zip.file(d.fileName, new Uint8Array(nums));
+        zip.file(d.fileName, new Uint8Array(d.bytes));
       });
       const blob = await zip.generateAsync({ type: 'blob' });
       const url = URL.createObjectURL(blob);
@@ -594,6 +553,12 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       {/* Content */}
       <div className="max-w-4xl mx-auto px-6 pb-20">
         <div className="bg-white rounded-3xl shadow-[0_2px_20px_-4px_rgba(0,0,0,0.08)] p-8 md:p-12">
+
+          {mergeError && (
+            <div role="alert" className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              {mergeError}
+            </div>
+          )}
 
           {/* Step 1: Template */}
           {step === 1 && (
@@ -990,12 +955,15 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
 
               <button
                 onClick={handleGenerate}
-                className="w-full py-4 bg-gray-900 text-white rounded-2xl font-medium hover:bg-gray-800 transition-all hover:scale-[1.01] shadow-lg flex items-center justify-center gap-2"
+                disabled={isGenerating}
+                className="w-full py-4 bg-gray-900 text-white rounded-2xl font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-[1.01] shadow-lg flex items-center justify-center gap-2"
               >
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
-                Generate {dataFiles.find(f => f.id === dataFileId)?.rows.length || 0} Documents
+                {isGenerating
+                  ? 'Generating...'
+                  : `Generate ${dataFiles.find(f => f.id === dataFileId)?.rows.length || 0} Documents`}
               </button>
             </div>
           )}
@@ -1035,10 +1003,15 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                       <div>
                         <p className="font-medium text-gray-900">{d.fileName}</p>
                         <p className="text-xs text-gray-500 truncate max-w-xs">{d.previewText}</p>
+                        {d.issues.length > 0 && (
+                          <p className="text-xs text-amber-600">
+                            {d.issues.filter(i => i.code === 'UNRESOLVED_PLACEHOLDER').length} unmatched placeholder(s) left as-is
+                          </p>
+                        )}
                       </div>
                     </div>
                     <button
-                      onClick={() => downloadBase64(d.content, d.fileName)}
+                      onClick={() => downloadBytes(d.bytes, d.fileName)}
                       className="px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all"
                     >
                       .docx
