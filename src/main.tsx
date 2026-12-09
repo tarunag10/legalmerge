@@ -2,6 +2,7 @@ import { StrictMode, useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import Guide from './Guide'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import './styles/app.css'
 
 const getInitialDarkMode = () => {
@@ -32,6 +33,8 @@ function Root() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Root />
+    <ErrorBoundary>
+      <Root />
+    </ErrorBoundary>
   </StrictMode>,
 )

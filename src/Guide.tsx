@@ -221,7 +221,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
                   ['Data', 'Add a spreadsheet with one row per document.', 'table'],
                   ['Review', 'Check the preflight report, then merge.', 'shield'],
                   ['Download', 'Take one file, a ZIP, or the report.', 'spark'],
-                ].map(([label, body, icon], i) => (
+                ].map(([label, body], i) => (
                   <div key={label} className="guide-step">
                     <span className="doc-index">{i + 1}</span>
                     <div>

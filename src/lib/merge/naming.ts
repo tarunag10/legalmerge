@@ -1,6 +1,8 @@
 export const DOCX_EXTENSION = '.docx';
 
 /** Characters that are illegal in a file name on Windows, macOS or Linux. */
+// The control range is the point of this pattern, so the rule is off here.
+// eslint-disable-next-line no-control-regex
 const ILLEGAL_CHARS = /[\\/:*?"<>|\u0000-\u001F]/g;
 const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const MAX_BASE_LENGTH = 120;

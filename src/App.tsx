@@ -270,7 +270,6 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [preflightError, setPreflightError] = useState<string | null>(null);
   const [resultSearch, setResultSearch] = useState('');
   const [openPreview, setOpenPreview] = useState<string | null>(null);
-  const [templateIds, setTemplateIds] = useState<string[]>([]);
   const [templateSearch, setTemplateSearch] = useState('');
   const [dataSearch, setDataSearch] = useState('');
   const [fileNamePattern, setFileNamePattern] = useState('{{Name}}_{{Index}}');
@@ -279,8 +278,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [undoToast, setUndoToast] = useState<string | null>(null);
-  const undos = useRef<UndoSlot<DeletedRecord> | null>(null);
-  if (!undos.current) undos.current = new UndoSlot(() => setUndoToast(null));
+  const [undos] = useState(() => new UndoSlot<DeletedRecord>(() => setUndoToast(null)));
   const isDarkMode = darkMode ?? false;
 
   // Load saved work on mount. Templates and data files both live in IndexedDB.
@@ -317,10 +315,10 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     if (!template || !dataFile) return;
 
     let alive = true;
-    setPreflight(null);
-    setPreflightError(null);
 
     const timer = setTimeout(() => {
+      setPreflight(null);
+      setPreflightError(null);
       void (async () => {
         try {
           const bytes = new Uint8Array(await template.bytes.arrayBuffer());
@@ -383,6 +381,20 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [templateId, dataFileId, step, onNavigate, onToggleDarkMode, pendingDelete, settingsOpen]);
+
+  // Escape closes any open dialog, wherever the focus sits.
+  useEffect(() => {
+    if (!editingTemplateId && !pendingDelete && !settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setEditingTemplateId(null);
+      setPendingDelete(null);
+      setSettingsOpen(false);
+      setConfirmDeleteAll(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editingTemplateId, pendingDelete, settingsOpen]);
 
   // Handlers
   const loadTemplateFile = useCallback(async (f: File) => {
@@ -546,7 +558,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       }
       setTemplates(prev => prev.filter(t => t.id !== record.id));
       if (templateId === record.id) setTemplateId(null);
-      undos.current?.hold({ kind: 'template', record, persisted: !sessionOnly });
+      undos?.hold({ kind: 'template', record, persisted: !sessionOnly });
     } else {
       const record = dataFiles.find(f => f.id === target.id);
       if (!record) return;
@@ -560,14 +572,14 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       }
       setDataFiles(prev => prev.filter(f => f.id !== record.id));
       if (dataFileId === record.id) setDataFileId(null);
-      undos.current?.hold({ kind: 'dataFile', record, persisted: !sessionOnly });
+      undos?.hold({ kind: 'dataFile', record, persisted: !sessionOnly });
     }
 
     setUndoToast(`Deleted "${target.name}".`);
   };
 
   const undoDelete = async () => {
-    const held = undos.current?.take() ?? null;
+    const held = undos?.take() ?? null;
     setUndoToast(null);
     if (!held) return;
     setStorageError(null);
@@ -610,7 +622,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       return;
     }
 
-    undos.current?.clear();
+          undos?.clear();
     setUndoToast(null);
     setTemplates([]);
     setDataFiles([]);
@@ -1074,28 +1086,26 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                         {visibleTemplates.map(t => (
                           <li
                             key={t.id}
-                            role="button"
-                            tabIndex={0}
                             className={`list-row${templateId === t.id ? ' is-selected' : ''}`}
-                            onClick={() => setTemplateId(t.id)}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                setTemplateId(t.id);
-                              }
-                            }}
                           >
-                            <span className="check-dot">
-                              <Icon name="check" size={11} />
-                            </span>
-                            <div className="list-main">
-                              <p className="list-title">{t.name}</p>
-                              <p className="list-meta">
-                                {t.placeholderNames.length} placeholder
-                                {t.placeholderNames.length === 1 ? '' : 's'} · {formatBytes(t.size)} ·{' '}
-                                {formatDate(t.createdAt)}
-                              </p>
-                            </div>
+                            <button
+                              type="button"
+                              className="row-pick"
+                              aria-pressed={templateId === t.id}
+                              onClick={() => setTemplateId(t.id)}
+                            >
+                              <span className="check-dot">
+                                <Icon name="check" size={11} />
+                              </span>
+                              <span className="list-main">
+                                <span className="list-title">{t.name}</span>
+                                <span className="list-meta">
+                                  {t.placeholderNames.length} placeholder
+                                  {t.placeholderNames.length === 1 ? '' : 's'} ·{' '}
+                                  {formatBytes(t.size)} · {formatDate(t.createdAt)}
+                                </span>
+                              </span>
+                            </button>
                             <div className="row-actions">
                               <button
                                 type="button"
@@ -1280,28 +1290,26 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                         {visibleDataFiles.map(f => (
                           <li
                             key={f.id}
-                            role="button"
-                            tabIndex={0}
                             className={`list-row${dataFileId === f.id ? ' is-selected' : ''}`}
-                            onClick={() => setDataFileId(f.id)}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                setDataFileId(f.id);
-                              }
-                            }}
                           >
-                            <span className="check-dot">
-                              <Icon name="check" size={11} />
-                            </span>
-                            <div className="list-main">
-                              <p className="list-title">{f.name}</p>
-                              <p className="list-meta">
-                                {f.rowCount} row{f.rowCount === 1 ? '' : 's'} ·{' '}
-                                {f.columns.length} column{f.columns.length === 1 ? '' : 's'} ·{' '}
-                                {formatDate(f.createdAt)}
-                              </p>
-                            </div>
+                            <button
+                              type="button"
+                              className="row-pick"
+                              aria-pressed={dataFileId === f.id}
+                              onClick={() => setDataFileId(f.id)}
+                            >
+                              <span className="check-dot">
+                                <Icon name="check" size={11} />
+                              </span>
+                              <span className="list-main">
+                                <span className="list-title">{f.name}</span>
+                                <span className="list-meta">
+                                  {f.rowCount} row{f.rowCount === 1 ? '' : 's'} ·{' '}
+                                  {f.columns.length} column{f.columns.length === 1 ? '' : 's'} ·{' '}
+                                  {formatDate(f.createdAt)}
+                                </span>
+                              </span>
+                            </button>
                             <div className="row-actions">
                               <button
                                 type="button"
@@ -1785,16 +1793,15 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       </main>
 
       {editingTemplateId && (
-        <div
-          className="scrim"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-title"
-          onClick={e => {
-            if (e.target === e.currentTarget) setEditingTemplateId(null);
-          }}
-        >
-          <div className="dialog">
+        <div className="scrim">
+          <button
+            type="button"
+            className="scrim-backdrop"
+            aria-label="Close the dialog"
+            tabIndex={-1}
+            onClick={() => setEditingTemplateId(null)}
+          />
+          <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title">
             <h3 id="edit-title" className="dialog-title">
               Edit template
             </h3>
@@ -1851,16 +1858,15 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       )}
 
       {pendingDelete && (
-        <div
-          className="scrim"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-title"
-          onClick={e => {
-            if (e.target === e.currentTarget) setPendingDelete(null);
-          }}
-        >
-          <div className="dialog">
+        <div className="scrim">
+          <button
+            type="button"
+            className="scrim-backdrop"
+            aria-label="Close the dialog"
+            tabIndex={-1}
+            onClick={() => setPendingDelete(null)}
+          />
+          <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title">
             <h3 id="delete-title" className="dialog-title">
               Delete this {pendingDelete.kind === 'template' ? 'template' : 'data file'}?
             </h3>
@@ -1890,19 +1896,18 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       )}
 
       {settingsOpen && (
-        <div
-          className="scrim"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="settings-title"
-          onClick={e => {
-            if (e.target === e.currentTarget) {
+        <div className="scrim">
+          <button
+            type="button"
+            className="scrim-backdrop"
+            aria-label="Close the dialog"
+            tabIndex={-1}
+            onClick={() => {
               setSettingsOpen(false);
               setConfirmDeleteAll(false);
-            }
-          }}
-        >
-          <div className="dialog">
+            }}
+          />
+          <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
             <div className="flex items-start justify-between gap-3">
               <h3 id="settings-title" className="dialog-title">
                 Settings

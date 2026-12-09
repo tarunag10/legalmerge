@@ -1041,6 +1041,31 @@
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
   }
 
+  .row-pick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .row-pick .list-title {
+    display: block;
+    margin: 0;
+  }
+
+  .row-pick .list-meta {
+    display: block;
+    margin: 2px 0 0;
+  }
+
   .list-main {
     min-width: 0;
     flex: 1;
@@ -1520,7 +1545,17 @@
     background: rgba(0, 0, 0, 0.55);
   }
 
+  .scrim-backdrop {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: default;
+  }
+
   .dialog {
+    position: relative;
     width: 100%;
     max-width: 420px;
     padding: 24px;

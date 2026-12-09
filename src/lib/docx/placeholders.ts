@@ -10,6 +10,8 @@ export type PlaceholderMatch = {
   nodeCount: number;
 };
 
+// A NUL byte never belongs in a placeholder name; the range keeps it out.
+// eslint-disable-next-line no-control-regex
 const PLACEHOLDER = /\{\{([^{}\u0000]{1,200})\}\}/g;
 
 export function findPlaceholders(

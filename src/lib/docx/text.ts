@@ -35,7 +35,6 @@ export function parseRuns(xml: string): { nodes: XmlTextNode[]; projection: stri
   let match: RegExpExecArray | null;
   while ((match = TOKEN.exec(xml)) !== null) {
     if (match[1] !== undefined) {
-      const openEnd = xml.indexOf('>', match.index) + 1;
       const text = decodeXmlText(match[1]);
       nodes.push({
         fullStart: match.index,
@@ -88,6 +87,8 @@ export function escapeXmlText(value: string): string {
 }
 
 /** XML 1.0 forbids these characters, even escaped. */
+// The control range is listed on purpose, so the rule is off here.
+// eslint-disable-next-line no-control-regex
 const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 
 export function sanitizeValue(value: string): { text: string; removed: number } {
