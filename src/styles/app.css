@@ -2184,3 +2184,20 @@
     }
   }
 }
+
+@layer components {
+  @media (max-width: 640px) {
+    .step {
+      min-width: 44px;
+      justify-content: center;
+    }
+  }
+}
+
+@layer components {
+  @media (max-width: 640px) {
+    .row-action {
+      min-width: 44px;
+    }
+  }
+}
