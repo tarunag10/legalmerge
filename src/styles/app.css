@@ -2175,7 +2175,8 @@
     }
 
     .toc-link {
-      min-height: 40px;
+      min-height: 44px;
+      padding: 8px 12px;
     }
 
     .switch {
