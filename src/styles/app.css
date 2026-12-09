@@ -1803,6 +1803,23 @@
     margin-top: 16px;
   }
 
+  @media (min-width: 1024px) {
+    .guide-stack {
+      display: block;
+      columns: 2;
+      column-gap: 16px;
+    }
+
+    .guide-stack > * {
+      break-inside: avoid;
+      margin-bottom: 16px;
+    }
+
+    .guide-stack > .guide-cta {
+      column-span: all;
+    }
+  }
+
   .guide-kicker {
     margin: 0 0 6px;
     font-size: 10.5px;
