@@ -901,6 +901,9 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                   })}
                 </div>
               </div>
+              <p className="step-caption">
+                Step {step} of 4 · {STEPS[step - 1]?.label}
+              </p>
             </div>
           </>
         )}
@@ -1137,7 +1140,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 </div>
 
                 <div
-                  className="flex flex-wrap items-center justify-between gap-3"
+                  className="card-actions flex flex-wrap items-center justify-between gap-3"
                   style={{ marginTop: 26, paddingTop: 20, borderTop: '1px solid var(--line)' }}
                 >
                   <p className="field-hint" style={{ margin: 0 }}>
@@ -1323,7 +1326,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 </div>
 
                 <div
-                  className="flex flex-wrap items-center justify-between gap-3"
+                  className="card-actions flex flex-wrap items-center justify-between gap-3"
                   style={{ marginTop: 26, paddingTop: 20, borderTop: '1px solid var(--line)' }}
                 >
                   <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>
@@ -1696,7 +1699,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                             </div>
                           )}
                         </div>
-                        <div className="flex items-center gap-2" style={{ flex: 'none' }}>
+                        <div className="doc-actions flex items-center gap-2" style={{ flex: 'none' }}>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -1727,7 +1730,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 </div>
 
                 <div
-                  className="flex flex-wrap items-center justify-between gap-3"
+                  className="card-actions flex flex-wrap items-center justify-between gap-3"
                   style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--line)' }}
                 >
                   <p className="field-hint" style={{ margin: 0 }}>
@@ -1755,7 +1758,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
           </div>
 
           <footer className="footer">
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mb-3">
+            <div className="shortcuts">
               <span className="flex items-center gap-1.5">
                 <span className="kbd">Ctrl</span>
                 <span className="kbd">1</span>
