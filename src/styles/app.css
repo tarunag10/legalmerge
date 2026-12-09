@@ -1967,9 +1967,11 @@
     background: var(--danger);
   }
 
+  /* html already has scroll-padding-top, so a second offset here would
+     double the gap above a card after a contents link is clicked. */
   .prose-card section[id],
   section[id] {
-    scroll-margin-top: 84px;
+    scroll-margin-top: 0;
   }
 
   .prose-card .card-head {
