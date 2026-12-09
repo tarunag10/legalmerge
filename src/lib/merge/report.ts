@@ -15,6 +15,20 @@ export type MergeReportOutput = {
   issues: MergeIssue[];
 };
 
+export type MergeReportPreflightWarning = {
+  /** Check id, for example `unmatched`. */
+  id: string;
+  title: string;
+  detail: string;
+  names?: string[];
+};
+
+/** The preflight check that ran before the merge. */
+export type MergeReportPreflight = {
+  status: 'ok' | 'warn' | 'block';
+  warnings: MergeReportPreflightWarning[];
+};
+
 export type MergeReport = {
   reportVersion: 1;
   appVersion: string;
@@ -24,6 +38,8 @@ export type MergeReport = {
   template: { fileName: string; bytes: number; sha256: string };
   dataset: { fileName: string; rowCount: number; sha256: string };
   options: { missing: MissingBehaviour; fileNamePattern: string };
+  /** What the check found before the merge. Warnings are kept for the record. */
+  preflight: MergeReportPreflight;
   summary: {
     status: 'ok' | 'issues';
     documentCount: number;
@@ -39,6 +55,7 @@ export type MergeReportInput = {
   dataset: MergeReport['dataset'];
   options: MergeReport['options'];
   outputs: MergeReportOutput[];
+  preflight?: MergeReportPreflight;
   generatedAt?: string | null;
 };
 
@@ -98,6 +115,7 @@ export function buildMergeReport(input: MergeReportInput): MergeReport {
     template: input.template,
     dataset: input.dataset,
     options: input.options,
+    preflight: input.preflight ?? { status: 'ok', warnings: [] },
     summary: {
       status: documentsWithIssues === 0 ? 'ok' : 'issues',
       documentCount: input.outputs.length,

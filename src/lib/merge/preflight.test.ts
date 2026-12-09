@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildDocx, docXml, headerXml, para, run } from '../docx/__fixtures__/docxBuilder';
-import { buildPreflight, buildPreflightReport, type PreflightInput } from './preflight';
+import {
+  blockReason,
+  buildPreflight,
+  buildPreflightReport,
+  toReportPreflight,
+  type PreflightInput,
+} from './preflight';
 
 const ROWS = [
   { ClientName: 'Ada', CaseNumber: 'A-1' },
@@ -106,6 +112,39 @@ describe('buildPreflightReport', () => {
     const report = buildPreflightReport(input({ placeholders: [], columns: ['ClientName'] }));
 
     expect(report.status).toBe('block');
+  });
+});
+
+describe('toReportPreflight', () => {
+  it('keeps the warnings and drops the green checks', () => {
+    const report = buildPreflightReport(input({ columns: ['ClientName'] }));
+    const saved = toReportPreflight(report);
+
+    expect(saved.status).toBe('warn');
+    expect(saved.warnings).toHaveLength(1);
+    expect(saved.warnings[0]).toMatchObject({
+      id: 'unmatched',
+      title: '1 without a column',
+      names: ['CaseNumber'],
+    });
+  });
+
+  it('has no warnings when the check is clean', () => {
+    expect(toReportPreflight(buildPreflightReport(input()))).toEqual({ status: 'ok', warnings: [] });
+  });
+});
+
+describe('blockReason', () => {
+  it('says why the merge is blocked', () => {
+    const reason = blockReason(buildPreflightReport(input({ placeholders: [] })));
+
+    expect(reason).toContain('No placeholders found');
+    expect(reason).toContain('Add {{placeholders}}');
+  });
+
+  it('is null when the merge can go ahead', () => {
+    expect(blockReason(buildPreflightReport(input()))).toBeNull();
+    expect(blockReason(buildPreflightReport(input({ columns: ['ClientName'] })))).toBeNull();
   });
 });
 

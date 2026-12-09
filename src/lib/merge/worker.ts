@@ -38,6 +38,7 @@ scope.addEventListener('message', (event) => {
     rows: message.rows,
     options: message.options,
     meta: message.meta,
+    preflight: message.preflight ?? undefined,
     onProgress: (progress) => {
       if (progress.done !== total && progress.done - lastReported < PROGRESS_STEP) return;
       lastReported = progress.done;

@@ -14,33 +14,12 @@ const getInitialDarkMode = () => {
 function Root() {
   const [page, setPage] = useState<'home' | 'guide'>('home')
   const [darkMode, setDarkMode] = useState(getInitialDarkMode)
-  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  useEffect(() => {
-    if (!mounted) return
     localStorage.setItem('legalmerge_darkmode', String(darkMode));
-    if (darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [darkMode, mounted]);
-
-  useEffect(() => {
-    if (!mounted) return
-    const stored = localStorage.getItem('legalmerge_darkmode');
-    if (stored === 'true') {
-      document.documentElement.classList.add('dark');
-    } else if (stored === 'false') {
-      document.documentElement.classList.remove('dark');
-    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      document.documentElement.classList.add('dark');
-    }
-  }, [mounted]);
+    document.documentElement.classList.toggle('dark', darkMode);
+    document.documentElement.style.colorScheme = darkMode ? 'dark' : 'light';
+  }, [darkMode]);
 
   const navigate = (p: 'home' | 'guide') => {
     setPage(p)

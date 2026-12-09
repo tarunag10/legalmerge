@@ -76,6 +76,25 @@ describe('runMergeJob', () => {
     expect(result.report.summary.unresolvedPlaceholders).toEqual(['Case']);
   });
 
+  it('writes the preflight warnings into the report', async () => {
+    const preflight = {
+      status: 'warn' as const,
+      warnings: [
+        { id: 'unmatched', title: '1 without a column', detail: 'These stay as they are.', names: ['Case'] },
+      ],
+    };
+
+    const result = await runMergeJob({
+      template: await template(),
+      rows: ROWS,
+      meta: META,
+      preflight,
+    });
+
+    expect(result.report.preflight).toEqual(preflight);
+    expect(JSON.parse(result.reportJson).preflight.warnings[0].names).toEqual(['Case']);
+  });
+
   it('reports progress for every row', async () => {
     const seen: number[] = [];
     await runMergeJob({
@@ -122,6 +141,21 @@ describe('startMerge', () => {
     const result = await run.promise;
     expect(result.outputs).toHaveLength(3);
     expect(progress).toEqual([1, 2, 3]);
+  });
+
+  it('carries the preflight into the page fallback report', async () => {
+    const run = startMerge(
+      await template(),
+      ROWS,
+      { fileNamePattern: '{{Name}}' },
+      META,
+      {},
+      { status: 'warn', warnings: [{ id: 'empty', title: '1 with empty values', detail: 'Some rows are empty.' }] },
+    );
+
+    const result = await run.promise;
+    expect(result.report.preflight.status).toBe('warn');
+    expect(result.report.preflight.warnings[0]?.id).toBe('empty');
   });
 
   it('cancels a run before it starts in the page', async () => {

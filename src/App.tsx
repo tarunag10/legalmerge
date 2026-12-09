@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import JSZip from 'jszip';
 import { toUserMessage } from './lib/errors';
 import { detectPlaceholders } from './lib/docx/validate';
@@ -6,7 +6,7 @@ import type { MergeIssue } from './lib/docx/merge';
 import { DEFAULT_FILE_NAME_PATTERN, MergeCancelled } from './lib/merge/engine';
 import { startMerge } from './lib/merge/client';
 import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
-import { buildPreflight, type PreflightReport } from './lib/merge/preflight';
+import { blockReason, buildPreflight, toReportPreflight, type PreflightReport } from './lib/merge/preflight';
 import { parseDataFile } from './lib/data/file';
 import {
   clearAllSaved,
@@ -82,6 +82,162 @@ function issueText(issue: MergeIssue): string {
     default:
       return issue.code;
   }
+}
+
+// ---- small UI kit -------------------------------------------------------
+
+type IconName =
+  | 'doc'
+  | 'table'
+  | 'upload'
+  | 'check'
+  | 'arrow-right'
+  | 'arrow-left'
+  | 'search'
+  | 'download'
+  | 'archive'
+  | 'sun'
+  | 'moon'
+  | 'sliders'
+  | 'x'
+  | 'lock'
+  | 'trash'
+  | 'edit'
+  | 'alert'
+  | 'shield'
+  | 'spark'
+  | 'plus'
+  | 'clock';
+
+const ICONS: Record<IconName, ReactNode> = {
+  doc: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5M9 13h6M9 17h4" />
+    </>
+  ),
+  table: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M3.5 9.5h17M9.5 9.5v10" />
+    </>
+  ),
+  upload: (
+    <>
+      <path d="M12 16V4m0 0 4 4m-4-4L8 8" />
+      <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+    </>
+  ),
+  check: <path d="m4.5 12.5 4.5 4.5L19.5 6.5" />,
+  'arrow-right': <path d="M4.5 12h15m0 0-6-6m6 6-6 6" />,
+  'arrow-left': <path d="M19.5 12h-15m0 0 6-6m-6 6 6 6" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4 4" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v12m0 0 4-4m-4 4-4-4" />
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </>
+  ),
+  archive: (
+    <>
+      <path d="M4 7h16M6.5 7v12.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V7" />
+      <path d="M9.5 4h5l1 3h-7zM10 12h4" />
+    </>
+  ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" />
+    </>
+  ),
+  moon: <path d="M20.5 14.8A9 9 0 0 1 9.2 3.5a9 9 0 1 0 11.3 11.3Z" />,
+  sliders: (
+    <>
+      <path d="M4 7.5h8M16.5 7.5H20M4 16.5h3.5M12 16.5h8" />
+      <circle cx="14.2" cy="7.5" r="2.2" />
+      <circle cx="9.7" cy="16.5" r="2.2" />
+    </>
+  ),
+  x: <path d="M6 6l12 12M18 6 6 18" />,
+  lock: (
+    <>
+      <rect x="4.5" y="10" width="15" height="10" rx="2.5" />
+      <path d="M8 10V7.5a4 4 0 0 1 8 0V10" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9L17.5 7" />
+      <path d="M10 11v5M14 11v5" />
+    </>
+  ),
+  edit: (
+    <>
+      <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0 0-3L17 5a2.1 2.1 0 0 0-3 0L3.5 15.5z" />
+      <path d="m13.5 6.5 4 4" />
+    </>
+  ),
+  alert: (
+    <>
+      <path d="M12 3.5 21 19H3z" />
+      <path d="M12 9.5v4M12 16.5h.01" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 3 19 5.8v5.7c0 4.2-2.9 7.5-7 9.5-4.1-2-7-5.3-7-9.5V5.8z" />
+      <path d="m9.2 11.8 2 2 3.6-3.8" />
+    </>
+  ),
+  spark: <path d="m12 3 1.9 5.4L19.5 10l-5.6 1.6L12 17l-1.9-5.4L4.5 10l5.6-1.6zM18.5 16.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+};
+
+function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+const STEPS = [
+  { n: 1, label: 'Template' },
+  { n: 2, label: 'Data' },
+  { n: 3, label: 'Review' },
+  { n: 4, label: 'Download' },
+] as const;
+
+function formatBytes(bytes: number): string {
+  if (!bytes) return '0 KB';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDate(timestamp: number): string {
+  return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavigate: (page: 'home' | 'guide') => void; darkMode?: boolean; onToggleDarkMode?: () => void }) {
@@ -563,6 +719,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       {
         onProgress: (progress) => setMergeProgress({ done: progress.done, total: progress.total }),
       },
+      preflight ? toReportPreflight(preflight) : undefined,
     );
     cancelMergeRef.current = run.cancel;
 
@@ -607,6 +764,27 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     ? docs.filter(d => `${d.fileName} ${d.rowPreview} ${d.text}`.toLowerCase().includes(searchTerm))
     : docs;
   const warnCount = preflight?.checks.filter(check => check.status === 'warn').length ?? 0;
+  const blocking = preflight?.checks.find(check => check.status === 'block') ?? null;
+  const blockedReason = preflight ? blockReason(preflight) : null;
+  const selectedTemplate = templates.find(t => t.id === templateId) ?? null;
+  const selectedData = dataFiles.find(f => f.id === dataFileId) ?? null;
+  const totalBytes = docs.reduce((sum, d) => sum + d.bytes.byteLength, 0);
+  const issueDocs = docs.filter(d => d.issues.length > 0).length;
+  const templateQuery = templateSearch.trim().toLowerCase();
+  const dataQuery = dataSearch.trim().toLowerCase();
+  const visibleTemplates = templateQuery
+    ? templates.filter(t => `${t.name} ${t.placeholderNames.join(' ')}`.toLowerCase().includes(templateQuery))
+    : templates;
+  const visibleDataFiles = dataQuery
+    ? dataFiles.filter(f => `${f.name} ${f.columns.join(' ')}`.toLowerCase().includes(dataQuery))
+    : dataFiles;
+  const patternTokens = [
+    '{{Index}}',
+    '{{RowNum}}',
+    ...(selectedData?.columns ?? []).slice(0, 4).map(column => `{{${column}}}`),
+  ];
+  const canOpenStep = (n: number) =>
+    n < step || (n === 2 && !!templateId) || (n === 3 && !!templateId && !!dataFileId);
 
   const downloadAsZip = async () => {
     setIsDownloading(true);
@@ -623,711 +801,1083 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      URL.revokeObjectURL(url);
     } finally {
       setIsDownloading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f5f7]">
-      {/* Navigation */}
-      <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-xl border-b border-gray-200/50">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-gradient-to-br from-gray-900 to-gray-700 rounded-xl flex items-center justify-center shadow-lg">
-              <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-            </div>
-            <span className="text-lg font-semibold text-gray-900">LegalMerge</span>
+    <div className="shell theme-fade">
+      <div className="backdrop" aria-hidden="true">
+        <span className="aurora aurora-a" />
+        <span className="aurora aurora-b" />
+        <span className="aurora aurora-c" />
+        <span className="grain" />
+      </div>
+
+      <header className="nav">
+        <div className="container nav-inner">
+          <div className="flex items-center gap-2.5">
+            <span className="brand-mark">
+              <Icon name="shield" size={16} />
+            </span>
+            <span className="brand-name">LegalMerge</span>
+            <span className="brand-tag">Local</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="nav-links">
+            <button className="nav-link" onClick={() => onNavigate('guide')}>
+              Guide
+            </button>
+            <span className="nav-divider" aria-hidden="true" />
+            {onToggleDarkMode && (
+              <button
+                className="icon-btn"
+                onClick={onToggleDarkMode}
+                title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              >
+                <Icon name={isDarkMode ? 'sun' : 'moon'} size={17} />
+              </button>
+            )}
             <button
+              className="icon-btn"
               onClick={() => setSettingsOpen(true)}
-              className="p-2 rounded-xl hover:bg-gray-100 transition-colors"
               title="Settings"
               aria-label="Settings"
             >
-              <svg className="w-5 h-5 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-            </button>
-            <button
-              onClick={onToggleDarkMode}
-              className="p-2 rounded-xl hover:bg-gray-100 transition-colors"
-              title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              {isDarkMode ? (
-                <svg className="w-5 h-5 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-              ) : (
-                <svg className="w-5 h-5 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-                </svg>
-              )}
-            </button>
-            <button
-              onClick={() => onNavigate('guide')}
-              className="text-sm text-gray-500 hover:text-gray-900 transition-colors font-medium"
-            >
-              How to Use
+              <Icon name="sliders" size={17} />
             </button>
           </div>
         </div>
-      </nav>
+      </header>
 
-      {/* Hero */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-12 sm:pt-16 pb-8">
-        <h1 className="text-2xl sm:text-3xl lg:text-4xl font-semibold text-gray-900 text-center mb-3">
-          Generate documents with<br /><span className="text-gray-400">effortless precision</span>
-        </h1>
-        <p className="text-sm sm:text-lg text-gray-500 text-center max-w-2xl mx-auto">
-          Transform your Word templates and Excel data into polished, personalized documents in seconds.
-        </p>
-      </div>
+      <main>
+        {step < 4 && (
+          <>
+            <section className="container">
+              <div className="hero reveal">
+                <p className="eyebrow">
+                  <span className="pulse-dot" aria-hidden="true" />
+                  Runs in your browser. Files never leave this device.
+                </p>
+                <h1 className="display">
+                  One template in.
+                  <br />
+                  <span className="display-accent">A letter for each client out.</span>
+                </h1>
+                <p className="lede">
+                  Pair a Word template with a spreadsheet. LegalMerge builds one ready-to-send
+                  document for every row.
+                </p>
+              </div>
+            </section>
 
-      {/* Progress */}
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 mb-8 sm:mb-12">
-        <div className="flex items-center justify-between">
-          {[1, 2, 3, 4].map((s) => (
-            <div key={s} className="flex items-center">
-              <button
-                onClick={() => {
-                  if (s < step || (s === 2 && templateId) || (s === 3 && templateId && dataFileId)) {
-                    setStep(s);
-                  }
-                }}
-                className={`w-10 h-10 rounded-2xl flex items-center justify-center text-sm font-medium transition-all duration-300 ${
-                  step === s ? 'bg-gray-900 text-white shadow-xl scale-110' :
-                  step > s ? 'bg-gray-200 text-gray-900' : 'bg-gray-100 text-gray-400'
-                }`}
-              >
-                {step > s ? '\u2713' : s}
-              </button>
-              {s < 4 && <div className={`w-16 h-0.5 mx-2 rounded-full transition-colors ${step > s ? 'bg-gray-900' : 'bg-gray-200'}`} />}
-            </div>
-          ))}
-        </div>
-        <div className="flex justify-between mt-3">
-          {['Template', 'Data', 'Generate', 'Download'].map((l, i) => (
-            <span key={l} className={`text-xs font-medium ${step === i + 1 ? 'text-gray-900' : 'text-gray-400'}`}>{l}</span>
-          ))}
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className="max-w-4xl mx-auto px-6 pb-20">
-        <div className="bg-white rounded-3xl shadow-[0_2px_20px_-4px_rgba(0,0,0,0.08)] p-8 md:p-12">
-
-          {sessionOnly && (
-            <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              Session only is on. Saved files stay in this tab and are gone after a reload.
-            </div>
-          )}
-
-          {mergeError && (
-            <div role="alert" className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              {mergeError}
-            </div>
-          )}
-
-          {storageError && (
-            <div role="alert" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              {storageError}
-            </div>
-          )}
-
-          {/* Step 1: Template */}
-          {step === 1 && (
-            <div className="animate-fadeIn">
-              <div className="flex items-center gap-3 mb-8">
-                <div>
-                  <h2 className="text-2xl font-semibold text-gray-900">Upload your template</h2>
-                  <p className="text-gray-500">Start with your Word document</p>
+            <div className="container">
+              <div className="stepper-wrap">
+                <div className="stepper" role="group" aria-label="Steps">
+                  {STEPS.map(s => {
+                    const open = canOpenStep(s.n);
+                    const active = step === s.n;
+                    return (
+                      <button
+                        key={s.n}
+                        type="button"
+                        className="step"
+                        data-state={active ? 'active' : step > s.n ? 'done' : 'todo'}
+                        data-clickable={open && !active}
+                        onClick={() => {
+                          if (open) setStep(s.n);
+                        }}
+                        disabled={!open || active}
+                        aria-current={active ? 'step' : undefined}
+                      >
+                        <span className="step-dot">
+                          {step > s.n ? <Icon name="check" size={13} /> : s.n}
+                        </span>
+                        <span className="step-label">{s.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+            </div>
+          </>
+        )}
 
-              <div className="grid md:grid-cols-2 gap-8">
-                <div className="space-y-4">
-                  <div 
-                    className={`border-2 border-dashed rounded-2xl p-8 text-center transition-all duration-300 ${
-                      templateDragging 
-                        ? 'border-gray-900 bg-gray-50 scale-105' 
-                        : 'border-gray-200 hover:border-gray-400 hover:bg-gray-50'
-                    }`}
-                    onDragOver={handleDragOver}
-                    onDragEnter={(e) => handleDragEnter(e, 'template')}
-                    onDragLeave={(e) => handleDragLeave(e, 'template')}
-                    onDrop={handleTemplateDrop}
-                  >
-                    <input type="file" accept=".docx" onChange={handleFileSelect} className="hidden" id="docx" />
-                    <label htmlFor="docx" className="cursor-pointer">
-                      <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                        <svg className="w-8 h-8 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4v16m8-8H4" />
-                        </svg>
-                      </div>
-                      <p className="font-medium text-gray-700">{file ? file.name : 'Click or drag to upload'}</p>
-                      <p className="text-sm text-gray-400 mt-1">.docx files supported</p>
-                    </label>
+        <div className="container" style={{ paddingBottom: 12, paddingTop: step === 4 ? 28 : 0 }}>
+          <div className="card reveal" style={{ animationDelay: '120ms' }}>
+            {sessionOnly && (
+              <div className="notice notice-warn" style={{ marginBottom: 18 }}>
+                <Icon name="clock" size={15} />
+                <p>
+                  Session only is on. Saved files stay in this tab and are gone after a reload.
+                </p>
+              </div>
+            )}
+
+            {mergeError && (
+              <div role="alert" className="notice notice-danger" style={{ marginBottom: 18 }}>
+                <Icon name="alert" size={15} />
+                <p>{mergeError}</p>
+              </div>
+            )}
+
+            {storageError && (
+              <div role="alert" className="notice notice-warn" style={{ marginBottom: 18 }}>
+                <Icon name="alert" size={15} />
+                <p>{storageError}</p>
+              </div>
+            )}
+
+            {/* ---------------------------------------------- Step 1 */}
+            {step === 1 && (
+              <div>
+                <div className="card-head">
+                  <div>
+                    <h2 className="section-title">Pick a template</h2>
+                    <p className="section-sub">
+                      A Word file with placeholders like {'{{ClientName}}'}.
+                    </p>
                   </div>
-
-                  {file && (
-                    <div className="bg-gray-50 rounded-2xl p-6 space-y-4 animate-slideUp">
-                      <div className="flex items-center justify-between">
-                        <p className="font-medium text-gray-700 truncate">{file.name}</p>
-                        <button
-                          onClick={() => { setFile(null); setTemplateName(''); setPlaceholders(''); setDetectedPlaceholders([]); }}
-                          className="text-sm text-gray-400 hover:text-red-500"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                      <input
-                        type="text"
-                        value={templateName}
-                        onChange={(e) => setTemplateName(e.target.value)}
-                        placeholder="Template name"
-                        className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900/20 focus:border-gray-900 transition-all"
-                      />
-                      <div>
-                        <input
-                          type="text"
-                          value={placeholders}
-                          onChange={(e) => setPlaceholders(e.target.value)}
-                          placeholder="Placeholders: name, address, date"
-                          className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900/20 focus:border-gray-900 transition-all"
-                        />
-                        {detectedPlaceholders.length > 0 && (
-                          <p className="text-xs text-emerald-600 mt-2 flex items-center gap-1">
-                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                            </svg>
-                            {isDetecting ? 'Detecting...' : `${detectedPlaceholders.length} placeholders auto-detected`}
-                          </p>
-                        )}
-                      </div>
-                      <p className="text-xs text-gray-400">Use {'{{placeholder}}'} in your document</p>
-                      <button
-                        onClick={handleSaveTemplate}
-                        disabled={!templateName.trim()}
-                        className="w-full py-3 bg-gray-900 text-white rounded-xl font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                      >
-                        Save Template
-                      </button>
-                    </div>
-                  )}
+                  <span className="status-pill status-idle">
+                    {templates.length} saved
+                  </span>
                 </div>
 
-<div>
-                  <h3 className="font-medium text-gray-900 mb-4">Saved Templates</h3>
-                  {templates.length === 0 ? (
-                    <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-2xl">
-                      <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                      <p>No templates yet</p>
-                      <p className="text-sm mt-1">Upload your first template</p>
+                <div className="grid-split">
+                  <div className="stack">
+                    <div
+                      className={`dropzone${templateDragging ? ' is-over' : ''}`}
+                      onDragOver={handleDragOver}
+                      onDragEnter={e => handleDragEnter(e, 'template')}
+                      onDragLeave={e => handleDragLeave(e, 'template')}
+                      onDrop={handleTemplateDrop}
+                    >
+                      <input
+                        type="file"
+                        accept=".docx"
+                        onChange={handleFileSelect}
+                        className="hidden"
+                        id="docx"
+                      />
+                      <label htmlFor="docx">
+                        <span className="drop-icon">
+                          <Icon name={file ? 'doc' : 'upload'} size={18} />
+                        </span>
+                        <span className="drop-title">
+                          {file ? file.name : 'Drop a .docx here'}
+                        </span>
+                        <span className="drop-hint">
+                          {file
+                            ? 'Drop another file to replace it'
+                            : 'or click to choose from your computer'}
+                        </span>
+                      </label>
                     </div>
-                  ) : (
-                    <div className="space-y-3 max-h-80 overflow-y-auto">
-                      {templates.map((t) => (
-                        <div
-                          key={t.id}
-                          onClick={() => setTemplateId(t.id)}
-                          className={`p-4 rounded-2xl cursor-pointer transition-all duration-200 ${
-                            templateId === t.id ? 'bg-gray-900 text-white shadow-xl' : 'bg-gray-50 hover:bg-gray-100'
-                          }`}
+
+                    {isDetecting && <p className="field-hint">Reading placeholders…</p>}
+
+                    {file && (
+                      <div className="panel stack-sm" style={{ padding: 18 }}>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="chip chip-mono">
+                            <Icon name="doc" size={12} />
+                            {formatBytes(file.size)}
+                          </span>
+                          <button
+                            type="button"
+                            className="row-action is-danger"
+                            onClick={() => {
+                              setFile(null);
+                              setTemplateName('');
+                              setPlaceholders('');
+                              setDetectedPlaceholders([]);
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+
+                        <label className="label" htmlFor="template-name">
+                          Template name
+                        </label>
+                        <input
+                          id="template-name"
+                          type="text"
+                          value={templateName}
+                          onChange={e => setTemplateName(e.target.value)}
+                          placeholder="Engagement letter"
+                          className="field"
+                        />
+
+                        <label className="label" htmlFor="template-placeholders">
+                          Placeholders
+                        </label>
+                        <input
+                          id="template-placeholders"
+                          type="text"
+                          value={placeholders}
+                          onChange={e => setPlaceholders(e.target.value)}
+                          placeholder="ClientName, CaseNumber, Date"
+                          className="field"
+                        />
+                        <p className="field-hint">
+                          {detectedPlaceholders.length > 0
+                            ? `${detectedPlaceholders.length} placeholder${
+                                detectedPlaceholders.length === 1 ? '' : 's'
+                              } found in the file.`
+                            : 'Optional. These names are a note for your own reference.'}
+                        </p>
+
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-block"
+                          onClick={handleSaveTemplate}
+                          disabled={!templateName.trim()}
                         >
-                          <div className="flex justify-between items-start">
-                            <div>
-                              <p className="font-medium">{t.name}</p>
-                              <p className={`text-sm ${templateId === t.id ? 'text-gray-400' : 'text-gray-500'}`}>
-                                {t.placeholderNames.join(', ') || 'No placeholders'}
+                          Save template
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-3 mb-2.5">
+                      <h3 className="label">Saved templates</h3>
+                      {templates.length > 5 && (
+                        <div className="search" style={{ width: 168 }}>
+                          <Icon name="search" size={13} />
+                          <input
+                            type="search"
+                            value={templateSearch}
+                            onChange={e => setTemplateSearch(e.target.value)}
+                            placeholder="Find"
+                            aria-label="Find a template"
+                            className="field"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {templates.length === 0 ? (
+                      <div className="empty">
+                        <Icon name="doc" size={20} />
+                        <span className="empty-title">No templates yet</span>
+                        <span>Upload a .docx to start.</span>
+                      </div>
+                    ) : (
+                      <ul className="list">
+                        {visibleTemplates.map(t => (
+                          <li
+                            key={t.id}
+                            role="button"
+                            tabIndex={0}
+                            className={`list-row${templateId === t.id ? ' is-selected' : ''}`}
+                            onClick={() => setTemplateId(t.id)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setTemplateId(t.id);
+                              }
+                            }}
+                          >
+                            <span className="check-dot">
+                              <Icon name="check" size={11} />
+                            </span>
+                            <div className="list-main">
+                              <p className="list-title">{t.name}</p>
+                              <p className="list-meta">
+                                {t.placeholderNames.length} placeholder
+                                {t.placeholderNames.length === 1 ? '' : 's'} · {formatBytes(t.size)} ·{' '}
+                                {formatDate(t.createdAt)}
                               </p>
                             </div>
-                            <div className="flex gap-2">
+                            <div className="row-actions">
                               <button
-                                onClick={(e) => { e.stopPropagation(); handleExportTemplate(t); }}
-                                className={`text-sm ${templateId === t.id ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-blue-500'}`}
+                                type="button"
+                                className="row-action"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  handleExportTemplate(t);
+                                }}
                               >
                                 Export
                               </button>
                               <button
-                                onClick={(e) => { e.stopPropagation(); handleEditTemplate(t.id); }}
-                                className={`text-sm ${templateId === t.id ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-blue-500'}`}
+                                type="button"
+                                className="row-action"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  handleEditTemplate(t.id);
+                                }}
                               >
                                 Edit
                               </button>
                               <button
-                                onClick={(e) => { e.stopPropagation(); requestDeleteTemplate(t.id); }}
-                                className={`text-sm ${templateId === t.id ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-red-500'}`}
+                                type="button"
+                                className="row-action is-danger"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  requestDeleteTemplate(t.id);
+                                }}
                               >
                                 Delete
                               </button>
                             </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {editingTemplateId && (
-                  <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-white rounded-3xl p-6 w-full max-w-md animate-slideUp">
-                      <h3 className="text-xl font-semibold text-gray-900 mb-4">Edit Template</h3>
-                      <div className="space-y-4">
-                        <input
-                          type="text"
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          placeholder="Template name"
-                          className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900/20 focus:border-gray-900 transition-all"
-                        />
-                        <input
-                          type="text"
-                          value={editPlaceholders}
-                          onChange={(e) => setEditPlaceholders(e.target.value)}
-                          placeholder="Placeholders: name, address, date"
-                          className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900/20 focus:border-gray-900 transition-all"
-                        />
-                        <div className="flex gap-3">
-                          <button
-                            onClick={() => setEditingTemplateId(null)}
-                            className="flex-1 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            onClick={handleSaveEdit}
-                            disabled={!editName.trim()}
-                            className="flex-1 py-3 bg-gray-900 text-white rounded-xl font-medium hover:bg-gray-800 disabled:opacity-50 transition-all"
-                          >
-                            Save Changes
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {templateId && (
-                <button
-                  onClick={() => setStep(2)}
-                  className="mt-8 w-full py-4 bg-gray-900 text-white rounded-2xl font-medium hover:bg-gray-800 transition-all hover:scale-[1.01] shadow-lg"
-                >
-                  Continue
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Step 2: Data */}
-          {step === 2 && (
-            <div className="animate-fadeIn">
-              <div className="flex items-center gap-3 mb-8">
-                <div>
-                  <h2 className="text-2xl font-semibold text-gray-900">Add your data</h2>
-                  <p className="text-gray-500">Upload CSV or Excel data</p>
-                </div>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-8">
-                <div className="space-y-4">
-                  <div 
-                    className={`border-2 border-dashed rounded-2xl p-8 text-center transition-all duration-300 ${
-                      dataDragging 
-                        ? 'border-gray-900 bg-gray-50 scale-105' 
-                        : 'border-gray-200 hover:border-gray-400 hover:bg-gray-50'
-                    }`}
-                    onDragOver={handleDragOver}
-                    onDragEnter={(e) => handleDragEnter(e, 'data')}
-                    onDragLeave={(e) => handleDragLeave(e, 'data')}
-                    onDrop={handleDataDrop}
-                  >
-                    <input type="file" accept=".csv,.tsv,.txt,.xlsx" onChange={handleFileUpload} className="hidden" id="csv" />
-                    <label htmlFor="csv" className="cursor-pointer">
-                      <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                        <svg className="w-8 h-8 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                      </div>
-                      <p className="font-medium text-gray-700">Click or drag to upload</p>
-                      <p className="text-sm text-gray-400 mt-1">.csv, .tsv, .txt, .xlsx supported</p>
-                    </label>
-                  </div>
-
-                  {parsedData && (
-                    <div className="bg-gray-50 rounded-2xl p-6 animate-slideUp">
-                      <p className="font-medium text-gray-700 mb-3">{parsedData.rows.length} rows &bull; {parsedData.columns.length} columns</p>
-                      <div className="flex flex-wrap gap-2 mb-4">
-                        {parsedData.columns.map((c, i) => (
-                          <span key={i} className="px-3 py-1 bg-white rounded-full text-xs font-medium text-gray-600">{c}</span>
+                          </li>
                         ))}
-                      </div>
-                      <button
-                        onClick={handleSaveData}
-                        className="w-full py-3 bg-gray-900 text-white rounded-xl font-medium hover:bg-gray-800 transition-all"
-                      >
-                        Save Data
-                      </button>
-                    </div>
-                  )}
+                      </ul>
+                    )}
+
+                    {templates.length > 0 && visibleTemplates.length === 0 && (
+                      <p className="field-hint">No template matches “{templateSearch}”.</p>
+                    )}
+                  </div>
                 </div>
 
-                <div>
-                  <h3 className="font-medium text-gray-900 mb-4">Saved Data Files</h3>
-                  {dataFiles.length === 0 ? (
-                    <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-2xl">
-                      <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                      <p>No data files yet</p>
-                      <p className="text-sm mt-1">Upload your first data file</p>
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3"
+                  style={{ marginTop: 26, paddingTop: 20, borderTop: '1px solid var(--line)' }}
+                >
+                  <p className="field-hint" style={{ margin: 0 }}>
+                    {selectedTemplate
+                      ? `Selected: ${selectedTemplate.name}`
+                      : 'Choose a template to continue.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    onClick={() => setStep(2)}
+                    disabled={!templateId}
+                  >
+                    Continue
+                    <Icon name="arrow-right" size={15} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ---------------------------------------------- Step 2 */}
+            {step === 2 && (
+              <div>
+                <div className="card-head">
+                  <div>
+                    <h2 className="section-title">Add your data</h2>
+                    <p className="section-sub">A CSV, TSV or Excel file with one row per document.</p>
+                  </div>
+                  <span className="status-pill status-idle">{dataFiles.length} saved</span>
+                </div>
+
+                <div className="grid-split">
+                  <div className="stack">
+                    <div
+                      className={`dropzone${dataDragging ? ' is-over' : ''}`}
+                      onDragOver={handleDragOver}
+                      onDragEnter={e => handleDragEnter(e, 'data')}
+                      onDragLeave={e => handleDragLeave(e, 'data')}
+                      onDrop={handleDataDrop}
+                    >
+                      <input
+                        type="file"
+                        accept=".csv,.tsv,.txt,.xlsx"
+                        onChange={handleFileUpload}
+                        className="hidden"
+                        id="csv"
+                      />
+                      <label htmlFor="csv">
+                        <span className="drop-icon">
+                          <Icon name="table" size={18} />
+                        </span>
+                        <span className="drop-title">Drop your data here</span>
+                        <span className="drop-hint">.csv, .tsv, .txt or .xlsx</span>
+                      </label>
                     </div>
-                  ) : (
-                    <div className="space-y-3 max-h-80 overflow-y-auto">
-                      {dataFiles.map((f) => (
-                        <div
-                          key={f.id}
-                          onClick={() => setDataFileId(f.id)}
-                          className={`p-4 rounded-2xl cursor-pointer transition-all duration-200 ${
-                            dataFileId === f.id ? 'bg-gray-900 text-white shadow-xl' : 'bg-gray-50 hover:bg-gray-100'
-                          }`}
+
+                    {parsedData && (
+                      <div className="panel stack-sm" style={{ padding: 18 }}>
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="check-title">
+                            {parsedData.rows.length} row
+                            {parsedData.rows.length === 1 ? '' : 's'} ·{' '}
+                            {parsedData.columns.length} column
+                            {parsedData.columns.length === 1 ? '' : 's'}
+                          </p>
+                          <button
+                            type="button"
+                            className="row-action is-danger"
+                            onClick={() => setParsedData(null)}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="chips">
+                          {parsedData.columns.slice(0, 10).map(column => (
+                            <span key={column} className="chip chip-mono">
+                              {column}
+                            </span>
+                          ))}
+                          {parsedData.columns.length > 10 && (
+                            <span className="chip">+{parsedData.columns.length - 10}</span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-block"
+                          onClick={handleSaveData}
                         >
-                          <div className="flex justify-between items-start">
-                            <div>
-                              <p className="font-medium">{f.name}</p>
-                              <p className={`text-sm ${dataFileId === f.id ? 'text-gray-400' : 'text-gray-500'}`}>
-                                {f.rowCount} rows &bull; {f.columns.slice(0, 3).join(', ')}{f.columns.length > 3 ? '...' : ''}
+                          Save data
+                        </button>
+                      </div>
+                    )}
+
+                    {selectedData && (
+                      <div className="panel-flat stack-sm">
+                        <p className="label">Columns in {selectedData.name}</p>
+                        <div className="chips">
+                          {selectedData.columns.slice(0, 12).map(column => (
+                            <span key={column} className="chip chip-mono">
+                              {column}
+                            </span>
+                          ))}
+                          {selectedData.columns.length > 12 && (
+                            <span className="chip">+{selectedData.columns.length - 12}</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-3 mb-2.5">
+                      <h3 className="label">Saved data files</h3>
+                      {dataFiles.length > 5 && (
+                        <div className="search" style={{ width: 168 }}>
+                          <Icon name="search" size={13} />
+                          <input
+                            type="search"
+                            value={dataSearch}
+                            onChange={e => setDataSearch(e.target.value)}
+                            placeholder="Find"
+                            aria-label="Find a data file"
+                            className="field"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {dataFiles.length === 0 ? (
+                      <div className="empty">
+                        <Icon name="table" size={20} />
+                        <span className="empty-title">No data files yet</span>
+                        <span>Upload a spreadsheet to start.</span>
+                      </div>
+                    ) : (
+                      <ul className="list">
+                        {visibleDataFiles.map(f => (
+                          <li
+                            key={f.id}
+                            role="button"
+                            tabIndex={0}
+                            className={`list-row${dataFileId === f.id ? ' is-selected' : ''}`}
+                            onClick={() => setDataFileId(f.id)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setDataFileId(f.id);
+                              }
+                            }}
+                          >
+                            <span className="check-dot">
+                              <Icon name="check" size={11} />
+                            </span>
+                            <div className="list-main">
+                              <p className="list-title">{f.name}</p>
+                              <p className="list-meta">
+                                {f.rowCount} row{f.rowCount === 1 ? '' : 's'} ·{' '}
+                                {f.columns.length} column{f.columns.length === 1 ? '' : 's'} ·{' '}
+                                {formatDate(f.createdAt)}
                               </p>
                             </div>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); requestDeleteDataFile(f.id); }}
-                              className={`text-sm ${dataFileId === f.id ? 'text-gray-500 hover:text-gray-300' : 'text-gray-400 hover:text-red-500'}`}
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+                            <div className="row-actions">
+                              <button
+                                type="button"
+                                className="row-action is-danger"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  requestDeleteDataFile(f.id);
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
 
-              <div className="flex gap-4 mt-8">
-                <button
-                  onClick={() => setStep(1)}
-                  className="flex-1 py-4 bg-gray-100 text-gray-700 rounded-2xl font-medium hover:bg-gray-200 transition-all"
+                    {dataFiles.length > 0 && visibleDataFiles.length === 0 && (
+                      <p className="field-hint">No data file matches “{dataSearch}”.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3"
+                  style={{ marginTop: 26, paddingTop: 20, borderTop: '1px solid var(--line)' }}
                 >
-                  Back
-                </button>
-                <button
-                  onClick={() => setStep(3)}
-                  disabled={!dataFileId}
-                  className="flex-1 py-4 bg-gray-900 text-white rounded-2xl font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-[1.01] shadow-lg"
-                >
-                  Continue
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Step 3: Generate */}
-          {step === 3 && (
-            <div className="animate-fadeIn">
-              <div className="flex items-center gap-3 mb-8">
-                <div>
-                  <h2 className="text-2xl font-semibold text-gray-900">Review & Generate</h2>
-                  <p className="text-gray-500">Almost ready</p>
-                </div>
-              </div>
-
-              <div className="bg-gray-50 rounded-2xl p-6 mb-6">
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="bg-white rounded-xl p-4">
-                    <p className="text-sm text-gray-500 mb-1">Template</p>
-                    <p className="font-semibold text-gray-900">{templates.find(t => t.id === templateId)?.name}</p>
-                  </div>
-                  <div className="bg-white rounded-xl p-4">
-                    <p className="text-sm text-gray-500 mb-1">Data Source</p>
-                    <p className="font-semibold text-gray-900">{dataFiles.find(f => f.id === dataFileId)?.name}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-2xl p-4 mb-6">
-                <p className="text-sm text-gray-500 mb-2">Output filename pattern</p>
-                <input
-                  type="text"
-                  value={fileNamePattern}
-                  onChange={(e) => setFileNamePattern(e.target.value)}
-                  placeholder="{{Name}}_{{Index}}"
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900/20 focus:border-gray-900 transition-all"
-                />
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {['{{Name}}', '{{ClientName}}', '{{CaseNumber}}', '{{Index}}', '{{RowNum}}'].map((tag) => (
-                    <button
-                      key={tag}
-                      onClick={() => setFileNamePattern(fileNamePattern + tag)}
-                      className="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded-full text-gray-600 transition-colors"
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-xs text-gray-400 mt-2">
-                  Use {'{{ColumnName}}'} to include data fields. {'{{Index}}'} or {'{{RowNum}}'} adds a number.
-                </p>
-              </div>
-
-              {preflightError && (
-                <div role="alert" className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                  {preflightError}
-                </div>
-              )}
-
-              {preflight ? (
-                <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 mb-6">
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-sm font-medium text-gray-900">Preflight check</p>
-                    <span
-                      className={`text-xs font-medium px-2 py-1 rounded-full ${
-                        preflight.status === 'ok'
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : preflight.status === 'warn'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-red-100 text-red-700'
-                      }`}
-                    >
-                      {preflight.status === 'ok' ? 'Ready' : preflight.status === 'warn' ? 'Warnings' : 'Cannot merge'}
-                    </span>
-                  </div>
-                  <ul className="space-y-2">
-                    {preflight.checks.map((check) => (
-                      <li key={check.id} className="flex gap-2 text-sm">
-                        <span
-                          aria-hidden="true"
-                          className={
-                            check.status === 'ok'
-                              ? 'text-emerald-500'
-                              : check.status === 'warn'
-                                ? 'text-amber-500'
-                                : 'text-red-500'
-                          }
-                        >
-                          &bull;
-                        </span>
-                        <span>
-                          <span className="font-medium text-gray-900">{check.title}</span>{' '}
-                          <span className="text-gray-600">{check.detail}</span>
-                          {check.names && check.names.length > 0 && (
-                            <span className="block text-xs text-gray-500 mt-0.5">{check.names.join(', ')}</span>
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : (
-                !preflightError && <p className="text-sm text-gray-500 mb-6">Checking the template...</p>
-              )}
-
-              {isGenerating ? (
-                <div className="rounded-2xl border border-gray-200 bg-gray-50 p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-sm font-medium text-gray-900" role="status" aria-live="polite">
-                      {mergeProgress && mergeProgress.total > 0
-                        ? `Making document ${mergeProgress.done} of ${mergeProgress.total}`
-                        : 'Starting...'}
-                    </p>
-                    <button
-                      onClick={() => cancelMergeRef.current?.()}
-                      className="text-sm px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-gray-700 hover:bg-gray-100 transition-all"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                  <div className="h-2 w-full bg-gray-200 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gray-900 transition-all duration-300"
-                      style={{
-                        width: `${mergeProgress && mergeProgress.total > 0
-                          ? Math.round((mergeProgress.done / mergeProgress.total) * 100)
-                          : 0}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <button
-                    onClick={handleGenerate}
-                    disabled={!preflight || preflight.status === 'block'}
-                    className="w-full py-4 bg-gray-900 text-white rounded-2xl font-medium hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-[1.01] shadow-lg flex items-center justify-center gap-2"
-                  >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                    {!preflight
-                      ? 'Checking the template...'
-                      : preflight.status === 'block'
-                        ? 'Fix the data to continue'
-                        : preflight.status === 'warn'
-                          ? `Merge anyway (${warnCount} ${warnCount === 1 ? 'warning' : 'warnings'})`
-                          : `Generate ${preflight.rowCount} Documents`}
+                  <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>
+                    <Icon name="arrow-left" size={15} />
+                    Back
                   </button>
-                  {preflight?.status === 'warn' && (
-                    <p className="text-xs text-amber-700 text-center">
-                      The warnings are written to the merge report, so you can check the batch afterwards.
-                    </p>
-                  )}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    onClick={() => setStep(3)}
+                    disabled={!dataFileId}
+                  >
+                    Continue
+                    <Icon name="arrow-right" size={15} />
+                  </button>
                 </div>
-              )}
-            </div>
-          )}
+              </div>
+            )}
 
-          {/* Step 4: Results */}
-          {step === 4 && (
-            <div className="animate-fadeIn">
-              <div className="flex items-center gap-3 mb-8">
-                <div>
-                  <h2 className="text-2xl font-semibold text-gray-900">Your documents</h2>
-                  <p className="text-gray-500">
-                    {docs.length} ready to download
-                    {mergeReport
-                      ? mergeReport.summary.documentsWithIssues > 0
-                        ? ` \u00b7 ${mergeReport.summary.documentsWithIssues} with issues`
-                        : ' \u00b7 no issues found'
-                      : ''}
+            {/* ---------------------------------------------- Step 3 */}
+            {step === 3 && (
+              <div>
+                <div className="card-head">
+                  <div>
+                    <h2 className="section-title">Review and generate</h2>
+                    <p className="section-sub">Check the pair, then make the batch.</p>
+                  </div>
+                  <span className="status-pill status-idle">
+                    {preflight ? `${preflight.rowCount} documents` : 'Checking'}
+                  </span>
+                </div>
+
+                <div className="panel stack-sm" style={{ marginBottom: 18 }}>
+                  <div className="flex items-center gap-3">
+                    <span className="drop-icon" style={{ width: 34, height: 34, marginBottom: 0 }}>
+                      <Icon name="doc" size={15} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="label">Template</p>
+                      <p className="list-title">{selectedTemplate?.name ?? 'None'}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="drop-icon" style={{ width: 34, height: 34, marginBottom: 0 }}>
+                      <Icon name="table" size={15} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="label">Data</p>
+                      <p className="list-title">
+                        {selectedData?.name ?? 'None'} · {selectedData?.rowCount ?? 0} rows
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="stack-sm" style={{ marginBottom: 20 }}>
+                  <label className="label" htmlFor="file-pattern">
+                    Output file name
+                  </label>
+                  <input
+                    id="file-pattern"
+                    type="text"
+                    value={fileNamePattern}
+                    onChange={e => setFileNamePattern(e.target.value)}
+                    placeholder="{{Name}}_{{Index}}"
+                    className="field field-mono"
+                  />
+                  <div className="chips">
+                    {patternTokens.map(token => (
+                      <button
+                        key={token}
+                        type="button"
+                        className="chip chip-mono chip-token"
+                        onClick={() => setFileNamePattern(fileNamePattern + token)}
+                      >
+                        {token}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="field-hint">
+                    {'{{Index}}'} numbers each file. A missing column falls back to
+                    Document_1.docx.
                   </p>
                 </div>
-              </div>
 
-              <div className="flex gap-3 mb-6">
-                <button
-                  onClick={downloadAsZip}
-                  disabled={isDownloading}
-                  className="flex-1 py-3 bg-gray-900 text-white rounded-xl font-medium hover:bg-gray-800 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                  </svg>
-                  {isDownloading ? 'Creating ZIP...' : 'Download All (.zip)'}
-                </button>
-                {mergeReport && (
-                  <button
-                    onClick={downloadReport}
-                    className="flex-1 py-3 bg-white border border-gray-200 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-all"
-                  >
-                    Download report (.json)
-                  </button>
+                {preflightError && (
+                  <div role="alert" className="notice notice-danger" style={{ marginBottom: 18 }}>
+                    <Icon name="alert" size={15} />
+                    <p>{preflightError}</p>
+                  </div>
+                )}
+
+                {preflight ? (
+                  <div className="panel-flat" style={{ marginBottom: 20 }}>
+                    <div
+                      className="flex items-center justify-between gap-3"
+                      style={{ paddingBottom: 6 }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Icon name="shield" size={15} />
+                        <p className="check-title">Preflight</p>
+                      </div>
+                      <span
+                        className={`status-pill ${
+                          preflight.status === 'ok'
+                            ? 'status-ok'
+                            : preflight.status === 'warn'
+                              ? 'status-warn'
+                              : 'status-block'
+                        }`}
+                      >
+                        {preflight.status === 'ok'
+                          ? 'Ready'
+                          : preflight.status === 'warn'
+                            ? `${warnCount} warning${warnCount === 1 ? '' : 's'}`
+                            : 'Cannot merge'}
+                      </span>
+                    </div>
+                    <ul className="check-list">
+                      {preflight.checks.map(check => (
+                        <li key={check.id} className="check-row">
+                          <span
+                            className={`check-icon ${
+                              check.status === 'ok'
+                                ? 'check-ok'
+                                : check.status === 'warn'
+                                  ? 'check-warn'
+                                  : 'check-block'
+                            }`}
+                          >
+                            <Icon
+                              name={
+                                check.status === 'ok'
+                                  ? 'check'
+                                  : check.status === 'warn'
+                                    ? 'alert'
+                                    : 'x'
+                              }
+                              size={11}
+                            />
+                          </span>
+                          <div>
+                            <p className="check-title">{check.title}</p>
+                            <p className="check-detail">{check.detail}</p>
+                            {check.names && check.names.length > 0 && (
+                              <p className="check-names">{check.names.join(', ')}</p>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  !preflightError && <p className="field-hint" style={{ marginBottom: 20 }}>Checking the template and the rows…</p>
+                )}
+
+                {isGenerating ? (
+                  <div className="panel stack-sm" style={{ marginBottom: 20 }}>
+                    <div className="flex items-center justify-between gap-3">
+                      <p
+                        className="check-title"
+                        role="status"
+                        aria-live="polite"
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {mergeProgress && mergeProgress.total > 0
+                          ? `Making document ${mergeProgress.done} of ${mergeProgress.total}`
+                          : 'Starting…'}
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => cancelMergeRef.current?.()}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <div
+                      className="progress"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={
+                        mergeProgress && mergeProgress.total > 0
+                          ? Math.round((mergeProgress.done / mergeProgress.total) * 100)
+                          : 0
+                      }
+                    >
+                      <div
+                        className="progress-fill"
+                        style={{
+                          width: `${
+                            mergeProgress && mergeProgress.total > 0
+                              ? Math.round((mergeProgress.done / mergeProgress.total) * 100)
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                    <p className="field-hint" style={{ margin: 0 }}>
+                      The work runs in a background thread. You can cancel at any time.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="stack-sm">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-lg btn-block"
+                      onClick={handleGenerate}
+                      disabled={!preflight || preflight.status === 'block'}
+                      title={blocking ? `${blocking.title}. ${blocking.detail}` : undefined}
+                    >
+                      <Icon name="spark" size={16} />
+                      {!preflight
+                        ? 'Checking the template…'
+                        : blocking
+                          ? `Cannot merge: ${blocking.title}`
+                          : preflight.status === 'warn'
+                            ? `Merge anyway (${warnCount} warning${warnCount === 1 ? '' : 's'})`
+                            : `Generate ${preflight.rowCount} document${
+                                preflight.rowCount === 1 ? '' : 's'
+                              }`}
+                    </button>
+                    {blockedReason && (
+                      <p role="alert" className="field-hint" style={{ margin: 0, color: 'var(--danger)' }}>
+                        {blockedReason}
+                      </p>
+                    )}
+                    {preflight?.status === 'warn' && (
+                      <p className="field-hint" style={{ margin: 0 }}>
+                        The warnings are written to the merge report, so you can check the batch
+                        afterwards.
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-block"
+                      onClick={() => setStep(2)}
+                    >
+                      <Icon name="arrow-left" size={15} />
+                      Back to data
+                    </button>
+                  </div>
                 )}
               </div>
+            )}
 
-              <div className="mb-4">
-                <input
-                  type="search"
-                  value={resultSearch}
-                  onChange={(e) => setResultSearch(e.target.value)}
-                  placeholder="Search by file name or text"
-                  aria-label="Search documents"
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900/20 focus:border-gray-900 transition-all"
-                />
+            {/* ---------------------------------------------- Step 4 */}
+            {step === 4 && (
+              <div>
+                <div className="card-head">
+                  <div>
+                    <h2 className="section-title">Your documents</h2>
+                    <p className="section-sub">
+                      {docs.length} document{docs.length === 1 ? '' : 's'} ready
+                      {mergeReport
+                        ? mergeReport.summary.documentsWithIssues > 0
+                          ? ` · ${mergeReport.summary.documentsWithIssues} with issues`
+                          : ' · no issues found'
+                        : ''}
+                    </p>
+                  </div>
+                  <span
+                    className={`status-pill ${
+                      issueDocs === 0 ? 'status-ok' : 'status-warn'
+                    }`}
+                  >
+                    {issueDocs === 0 ? 'Clean batch' : `${issueDocs} to check`}
+                  </span>
+                </div>
+
+                <div className="stat-grid" style={{ marginBottom: 18 }}>
+                  <div className="stat">
+                    <p className="stat-value">{docs.length}</p>
+                    <p className="stat-label">Documents</p>
+                  </div>
+                  <div className="stat">
+                    <p className="stat-value">{issueDocs}</p>
+                    <p className="stat-label">With issues</p>
+                  </div>
+                  <div className="stat">
+                    <p className="stat-value">{formatBytes(totalBytes)}</p>
+                    <p className="stat-label">Batch size</p>
+                  </div>
+                  <div className="stat">
+                    <p className="stat-value">{mergeReport ? 'Yes' : '—'}</p>
+                    <p className="stat-label">Merge report</p>
+                  </div>
+                </div>
+
+                <div className="btn-group" style={{ marginBottom: 18 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    onClick={downloadAsZip}
+                    disabled={isDownloading}
+                    style={{ flex: 1 }}
+                  >
+                    <Icon name="archive" size={16} />
+                    {isDownloading ? 'Creating ZIP…' : 'Download all (.zip)'}
+                  </button>
+                  {mergeReport && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-lg"
+                      onClick={downloadReport}
+                      style={{ flex: 1 }}
+                    >
+                      <Icon name="download" size={16} />
+                      Report (.json)
+                    </button>
+                  )}
+                </div>
+
+                <div className="search" style={{ marginBottom: 14 }}>
+                  <Icon name="search" size={15} />
+                  <input
+                    type="search"
+                    value={resultSearch}
+                    onChange={e => setResultSearch(e.target.value)}
+                    placeholder="Search by file name or text"
+                    aria-label="Search documents"
+                    className="field"
+                  />
+                  {resultSearch && (
+                    <button
+                      type="button"
+                      className="search-clear"
+                      onClick={() => setResultSearch('')}
+                      aria-label="Clear search"
+                    >
+                      <Icon name="x" size={11} />
+                    </button>
+                  )}
+                </div>
+
                 {searchTerm && (
-                  <p className="text-xs text-gray-500 mt-2">
+                  <p className="field-hint" style={{ margin: '0 0 12px' }}>
                     {visibleDocs.length} of {docs.length} documents match.
                   </p>
                 )}
-              </div>
 
-              <div className="space-y-3 max-h-96 overflow-y-auto">
-                {visibleDocs.length === 0 && (
-                  <div className="text-center py-10 text-gray-400 bg-gray-50 rounded-2xl">
-                    <p>No document matches that search.</p>
-                    <p className="text-sm mt-1">Clear the box to see every document.</p>
-                  </div>
-                )}
-
-                {visibleDocs.map((d) => (
-                  <div key={d.fileName} className="p-4 bg-gray-50 rounded-2xl">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="font-medium text-gray-900 truncate">{d.fileName}</p>
-                        <p className="text-xs text-gray-500 truncate">Row {d.rowNumber} &bull; {d.rowPreview}</p>
-                        {d.issues.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {d.issues.map((issue, n) => (
-                              <span
-                                key={`${issue.code}-${issue.placeholder ?? ''}-${n}`}
-                                className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full text-xs"
-                              >
-                                {issueText(issue)}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex gap-2 flex-shrink-0">
-                        <button
-                          onClick={() => setOpenPreview(openPreview === d.fileName ? null : d.fileName)}
-                          aria-expanded={openPreview === d.fileName}
-                          className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all"
-                        >
-                          {openPreview === d.fileName ? 'Hide text' : 'Show text'}
-                        </button>
-                        <button
-                          onClick={() => downloadBytes(d.bytes, d.fileName)}
-                          className="px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-all"
-                        >
-                          .docx
-                        </button>
-                      </div>
+                <div className="stack-sm" style={{ maxHeight: 420, overflowY: 'auto', padding: 2 }}>
+                  {visibleDocs.length === 0 && (
+                    <div className="empty">
+                      <Icon name="search" size={20} />
+                      <span className="empty-title">No document matches</span>
+                      <span>Clear the box to see every document.</span>
                     </div>
-                    {openPreview === d.fileName && (
-                      <pre className="mt-3 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl bg-white p-3 text-xs text-gray-700">
-                        {d.text || 'This document has no text in the body.'}
-                      </pre>
-                    )}
-                  </div>
-                ))}
+                  )}
+
+                  {visibleDocs.map(d => (
+                    <div key={d.fileName} className="doc-row">
+                      <div className="doc-head">
+                        <span className="doc-index">{String(d.rowNumber).padStart(2, '0')}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="doc-name">{d.fileName}</p>
+                          <p className="list-meta">{d.rowPreview}</p>
+                          {d.issues.length > 0 && (
+                            <div className="chips" style={{ marginTop: 6 }}>
+                              {d.issues.map((issue, n) => (
+                                <span
+                                  key={`${issue.code}-${issue.placeholder ?? ''}-${n}`}
+                                  className="chip chip-warn"
+                                >
+                                  <Icon name="alert" size={10} />
+                                  {issueText(issue)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2" style={{ flex: 'none' }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() =>
+                              setOpenPreview(openPreview === d.fileName ? null : d.fileName)
+                            }
+                            aria-expanded={openPreview === d.fileName}
+                          >
+                            {openPreview === d.fileName ? 'Hide text' : 'Show text'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => downloadBytes(d.bytes, d.fileName)}
+                          >
+                            <Icon name="download" size={13} />
+                            Download
+                          </button>
+                        </div>
+                      </div>
+                      {openPreview === d.fileName && (
+                        <pre className="doc-text">
+                          {d.text || 'This document has no text in the body.'}
+                        </pre>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3"
+                  style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--line)' }}
+                >
+                  <p className="field-hint" style={{ margin: 0 }}>
+                    Files are made on this device. Nothing is uploaded.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setStep(1);
+                      setTemplateId(null);
+                      setDataFileId(null);
+                      setDocs([]);
+                      setPreflight(null);
+                      setMergeReport(null);
+                      setResultSearch('');
+                      setOpenPreview(null);
+                    }}
+                  >
+                    Start over
+                  </button>
+                </div>
               </div>
+            )}
+          </div>
 
-              <button
-                onClick={() => { setStep(1); setTemplateId(null); setDataFileId(null); setDocs([]); setPreflight(null); setMergeReport(null); setResultSearch(''); setOpenPreview(null); }}
-                className="mt-8 w-full py-4 bg-gray-100 text-gray-700 rounded-2xl font-medium hover:bg-gray-200 transition-all"
-              >
-                Start Over
-              </button>
+          <footer className="footer">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mb-3">
+              <span className="flex items-center gap-1.5">
+                <span className="kbd">Ctrl</span>
+                <span className="kbd">1</span>
+                <span className="kbd">2</span>
+                <span className="kbd">3</span>
+                <span>switch step</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="kbd">Ctrl</span>
+                <span className="kbd">G</span>
+                <span>guide</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="kbd">Ctrl</span>
+                <span className="kbd">D</span>
+                <span>theme</span>
+              </span>
             </div>
-          )}
-        </div>
-      </div>
-
-      {pendingDelete && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-title">
-          <div className="bg-white rounded-3xl p-6 w-full max-w-md">
-            <h3 id="delete-title" className="text-xl font-semibold text-gray-900 mb-2">
-              Delete this {pendingDelete.kind === 'template' ? 'template' : 'data file'}?
-            </h3>
-            <p className="text-sm text-gray-500 mb-6">
-              {`"${pendingDelete.name}" will be removed from this browser. You can undo this for 5 seconds.`}
+            <p style={{ margin: 0 }}>
+              LegalMerge · Files stay in your browser · Created by Tarun Agarwal
             </p>
-            <div className="flex gap-3">
+          </footer>
+        </div>
+      </main>
+
+      {editingTemplateId && (
+        <div
+          className="scrim"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-title"
+          onClick={e => {
+            if (e.target === e.currentTarget) setEditingTemplateId(null);
+          }}
+        >
+          <div className="dialog">
+            <h3 id="edit-title" className="dialog-title">
+              Edit template
+            </h3>
+            <p className="dialog-text">Change the name or the placeholder note.</p>
+            <div className="stack-sm" style={{ marginBottom: 20 }}>
+              <label className="label" htmlFor="edit-name">
+                Template name
+              </label>
+              <input
+                id="edit-name"
+                type="text"
+                value={editName}
+                onChange={e => setEditName(e.target.value)}
+                className="field"
+                placeholder="Engagement letter"
+              />
+              <label className="label" htmlFor="edit-placeholders">
+                Placeholders
+              </label>
+              <input
+                id="edit-placeholders"
+                type="text"
+                value={editPlaceholders}
+                onChange={e => setEditPlaceholders(e.target.value)}
+                className="field"
+                placeholder="ClientName, CaseNumber"
+              />
+            </div>
+            <div className="btn-group">
               <button
-                onClick={() => setPendingDelete(null)}
-                className="flex-1 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all"
+                type="button"
+                className="btn btn-secondary"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  setEditingTemplateId(null);
+                  setEditName('');
+                  setEditPlaceholders('');
+                }}
               >
                 Cancel
               </button>
               <button
+                type="button"
+                className="btn btn-primary"
+                style={{ flex: 1 }}
+                onClick={handleSaveEdit}
+                disabled={!editName.trim()}
+              >
+                Save changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div
+          className="scrim"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-title"
+          onClick={e => {
+            if (e.target === e.currentTarget) setPendingDelete(null);
+          }}
+        >
+          <div className="dialog">
+            <h3 id="delete-title" className="dialog-title">
+              Delete this {pendingDelete.kind === 'template' ? 'template' : 'data file'}?
+            </h3>
+            <p className="dialog-text">
+              “{pendingDelete.name}” is removed from this browser. You can undo for 5 seconds.
+            </p>
+            <div className="btn-group">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ flex: 1 }}
+                onClick={() => setPendingDelete(null)}
+              >
+                Keep it
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                style={{ flex: 1 }}
                 onClick={confirmDelete}
-                className="flex-1 py-3 bg-red-600 text-white rounded-xl font-medium hover:bg-red-700 transition-all"
               >
                 Delete
               </button>
@@ -1336,72 +1886,95 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
         </div>
       )}
 
-      {undoToast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 bg-gray-900 text-white rounded-2xl px-5 py-3 shadow-xl"
-        >
-          <span className="text-sm">{undoToast}</span>
-          <button onClick={undoDelete} className="text-sm font-medium text-amber-300 hover:text-amber-200">
-            Undo
-          </button>
-        </div>
-      )}
-
       {settingsOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-          <div className="bg-white rounded-3xl p-6 w-full max-w-md space-y-6">
-            <div className="flex items-center justify-between">
-              <h3 id="settings-title" className="text-xl font-semibold text-gray-900">Settings</h3>
+        <div
+          className="scrim"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="settings-title"
+          onClick={e => {
+            if (e.target === e.currentTarget) {
+              setSettingsOpen(false);
+              setConfirmDeleteAll(false);
+            }
+          }}
+        >
+          <div className="dialog">
+            <div className="flex items-start justify-between gap-3">
+              <h3 id="settings-title" className="dialog-title">
+                Settings
+              </h3>
               <button
-                onClick={() => { setSettingsOpen(false); setConfirmDeleteAll(false); }}
-                className="text-sm text-gray-400 hover:text-gray-700"
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setConfirmDeleteAll(false);
+                }}
+                aria-label="Close settings"
               >
-                Close
+                <Icon name="x" size={15} />
+              </button>
+            </div>
+            <p className="dialog-text" style={{ marginBottom: 18 }}>
+              Everything stays on this device. These settings only change how this browser keeps
+              your files.
+            </p>
+
+            <div
+              className="flex items-start justify-between gap-4"
+              style={{ paddingBottom: 18, borderBottom: '1px solid var(--line)' }}
+            >
+              <div>
+                <p className="check-title">Session only</p>
+                <p className="check-detail" style={{ marginTop: 2 }}>
+                  Keep new saves in this tab. A reload clears them.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={sessionOnly}
+                aria-label="Session only"
+                className="switch"
+                onClick={() => toggleSessionOnly(!sessionOnly)}
+              >
+                <span className="switch-knob" />
               </button>
             </div>
 
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sessionOnly}
-                onChange={(e) => toggleSessionOnly(e.target.checked)}
-                className="mt-1 h-4 w-4"
-              />
-              <span>
-                <span className="block font-medium text-gray-900 text-sm">Session only</span>
-                <span className="block text-sm text-gray-500 mt-1">
-                  Save files in this tab only. Nothing is written to the browser, so a reload loses them.
-                </span>
-              </span>
-            </label>
-
-            <div className="border-t border-gray-100 pt-4">
-              <p className="text-sm font-medium text-gray-900 mb-1">Delete all data</p>
-              <p className="text-sm text-gray-500 mb-3">
-                Remove every saved template and data file from this browser. This cannot be undone.
+            <div style={{ paddingTop: 18 }}>
+              <p className="check-title">Delete all data</p>
+              <p className="check-detail" style={{ margin: '2px 0 12px' }}>
+                Remove every saved template and data file from this browser. This cannot be
+                undone.
               </p>
               {confirmDeleteAll ? (
-                <div className="flex gap-3">
+                <div className="btn-group">
                   <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ flex: 1 }}
                     onClick={() => setConfirmDeleteAll(false)}
-                    className="flex-1 py-3 bg-gray-100 text-gray-700 rounded-xl font-medium hover:bg-gray-200 transition-all"
                   >
                     Cancel
                   </button>
                   <button
+                    type="button"
+                    className="btn btn-danger"
+                    style={{ flex: 1 }}
                     onClick={deleteAllData}
-                    className="flex-1 py-3 bg-red-600 text-white rounded-xl font-medium hover:bg-red-700 transition-all"
                   >
-                    Delete all
+                    Delete everything
                   </button>
                 </div>
               ) : (
                 <button
+                  type="button"
+                  className="btn btn-danger-soft btn-block"
                   onClick={() => setConfirmDeleteAll(true)}
-                  className="w-full py-3 bg-white border border-red-200 text-red-700 rounded-xl font-medium hover:bg-red-50 transition-all"
                 >
+                  <Icon name="trash" size={14} />
                   Delete all data
                 </button>
               )}
@@ -1410,29 +1983,14 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
         </div>
       )}
 
-      {/* Footer */}
-      <footer className="text-center py-8 text-gray-400 text-sm">
-        <div className="flex justify-center gap-4 mb-2 text-xs">
-          <span className="px-2 py-1 bg-gray-100 rounded">Ctrl+1/2/3</span>
-          <span className="px-2 py-1 bg-gray-100 rounded">Ctrl+G</span>
-          <span className="px-2 py-1 bg-gray-100 rounded">Ctrl+D</span>
+      {undoToast && (
+        <div role="status" aria-live="polite" className="toast">
+          <span>{undoToast}</span>
+          <button type="button" className="btn btn-sm btn-accent" onClick={undoDelete}>
+            Undo
+          </button>
         </div>
-        <p>LegalMerge &bull; Privacy First &bull; Your Data Never Leaves Your Browser</p>
-        <p className="mt-2 text-gray-300">Created by Tarun Agarwal</p>
-      </footer>
-
-      <style>{`
-        @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(10px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes slideUp {
-          from { opacity: 0; transform: translateY(20px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fadeIn { animation: fadeIn 0.4s ease-out; }
-        .animate-slideUp { animation: slideUp 0.4s ease-out; }
-      `}</style>
+      )}
     </div>
   );
 }

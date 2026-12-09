@@ -12,6 +12,7 @@ import {
   serializeMergeReport,
   sha256Hex,
   type MergeReport,
+  type MergeReportPreflight,
 } from './report';
 
 export type MergeJobMeta = {
@@ -25,6 +26,8 @@ export type MergeJobInput = {
   rows: MergeRow[];
   options?: { missing?: MissingBehaviour; fileNamePattern?: string };
   meta?: MergeJobMeta;
+  /** The check that ran before the merge. Its warnings go in the report. */
+  preflight?: MergeReportPreflight;
   onProgress?: (progress: MergeProgress) => void;
   isCancelled?: () => boolean;
 };
@@ -78,6 +81,7 @@ export async function runMergeJob(input: MergeJobInput): Promise<MergeJobResult>
     },
     options: { missing, fileNamePattern: pattern },
     outputs: reportOutputs,
+    preflight: input.preflight,
     generatedAt: meta.generatedAt ?? null,
   });
 

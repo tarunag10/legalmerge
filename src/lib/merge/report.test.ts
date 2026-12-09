@@ -57,6 +57,30 @@ describe('buildMergeReport', () => {
     expect(report.summary.unresolvedPlaceholders).toEqual([]);
     expect(report.template.sha256).toBe('a'.repeat(64));
     expect(report.dataset.rowCount).toBe(2);
+    expect(report.preflight).toEqual({ status: 'ok', warnings: [] });
+  });
+
+  it('records the preflight warnings in the report', () => {
+    const report = buildMergeReport({
+      ...base,
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+      preflight: {
+        status: 'warn',
+        warnings: [
+          {
+            id: 'unmatched',
+            title: '1 without a column',
+            detail: 'These stay as they are in every document.',
+            names: ['MissingField'],
+          },
+        ],
+      },
+    });
+
+    expect(report.preflight.status).toBe('warn');
+    expect(report.preflight.warnings).toHaveLength(1);
+    expect(report.preflight.warnings[0]).toMatchObject({ id: 'unmatched', names: ['MissingField'] });
+    expect(JSON.parse(serializeMergeReport(report)).preflight.warnings).toHaveLength(1);
   });
 
   it('counts issues and collects unresolved placeholders', () => {

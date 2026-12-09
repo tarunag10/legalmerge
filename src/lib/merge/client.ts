@@ -7,6 +7,7 @@ import {
 } from './engine';
 import { runMergeJob, type MergeJobMeta, type MergeJobResult } from './job';
 import type { MergeWorkerRequest, MergeWorkerResponse } from './protocol';
+import type { MergeReportPreflight } from './report';
 
 export type MergeResult = MergeJobResult;
 
@@ -44,9 +45,10 @@ export function startMerge(
   options: MergeOptions,
   meta: MergeJobMeta = {},
   hooks: MergeRunHooks = {},
+  preflight?: MergeReportPreflight,
 ): MergeRun {
   const worker = createMergeWorker();
-  if (!worker) return runInPage(template, rows, options, meta, hooks);
+  if (!worker) return runInPage(template, rows, options, meta, hooks, preflight);
 
   const id = 1;
   let terminate: (() => void) | null = null;
@@ -115,6 +117,7 @@ export function startMerge(
         datasetFileName: meta.datasetFileName ?? '',
         generatedAt: meta.generatedAt ?? null,
       },
+      preflight: preflight ?? null,
     };
 
     worker.postMessage(request);
@@ -139,6 +142,7 @@ function runInPage(
   options: MergeOptions,
   meta: MergeJobMeta,
   hooks: MergeRunHooks,
+  preflight?: MergeReportPreflight,
 ): MergeRun {
   let cancelled = false;
 
@@ -147,6 +151,7 @@ function runInPage(
     rows,
     options,
     meta,
+    preflight,
     onProgress: hooks.onProgress,
     isCancelled: () => cancelled,
   });

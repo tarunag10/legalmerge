@@ -1,6 +1,6 @@
 import type { MergeIssue, MissingBehaviour } from '../docx/merge';
 import type { MergeOutput, MergeRow, MergeProgress } from './engine';
-import type { MergeReport } from './report';
+import type { MergeReport, MergeReportPreflight } from './report';
 
 /** Messages from the page to the worker. */
 export type MergeWorkerRequest =
@@ -11,6 +11,7 @@ export type MergeWorkerRequest =
       rows: MergeRow[];
       options: { missing: MissingBehaviour; fileNamePattern: string };
       meta: { templateFileName: string; datasetFileName: string; generatedAt: string | null };
+      preflight?: MergeReportPreflight | null;
     }
   | { type: 'cancel'; id: number };
 

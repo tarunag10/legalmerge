@@ -3,8 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LegalMerge</title>
+    <title>LegalMerge — mail merge in your browser</title>
+    <meta
+      name="description"
+      content="Turn a Word template and a spreadsheet into one ready-to-send document per row. Runs in your browser. No upload."
+    />
+    <meta name="theme-color" content="#f3f3f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#06060a" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.ico" />
+    <script>
+      // Set the theme before the first paint, so there is no flash.
+      (function () {
+        var stored = localStorage.getItem('legalmerge_darkmode');
+        var dark =
+          stored !== null
+            ? stored === 'true'
+            : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
+    <style>
+      html {
+        background: #f3f3f6;
+      }
+      html.dark {
+        background: #06060a;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

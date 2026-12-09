@@ -1,6 +1,7 @@
 import { inspectTemplate } from '../docx/validate';
 import type { MergeRow } from './engine';
 import { expandFileName } from './naming';
+import type { MergeReportPreflight } from './report';
 
 export type PreflightStatus = 'ok' | 'warn' | 'block';
 
@@ -177,6 +178,30 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     duplicateFileNames,
     rowCount: input.rows.length,
   };
+}
+
+/**
+ * The part of the check that goes into merge-report.json. Only warnings are
+ * kept, because the green items say nothing went wrong.
+ */
+export function toReportPreflight(report: PreflightReport): MergeReportPreflight {
+  return {
+    status: report.status,
+    warnings: report.checks
+      .filter((check) => check.status === 'warn')
+      .map((check) => ({
+        id: check.id,
+        title: check.title,
+        detail: check.detail,
+        ...(check.names && check.names.length > 0 ? { names: check.names } : {}),
+      })),
+  };
+}
+
+/** Why the merge is blocked, in one sentence. Null when it can go ahead. */
+export function blockReason(report: PreflightReport): string | null {
+  const check = report.checks.find((item) => item.status === 'block');
+  return check ? `${check.title}. ${check.detail}` : null;
 }
 
 /** Read the template and build the report for one data set. */
