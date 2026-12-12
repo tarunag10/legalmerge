@@ -59,6 +59,52 @@ describe('buildPreflightReport', () => {
     expect(report.matched).toEqual([' clientname ']);
   });
 
+  it('matches a column with spaces or underscores', () => {
+    const report = buildPreflightReport(
+      input({
+        placeholders: ['ClientName'],
+        columns: ['Client Name'],
+        rows: [{ 'Client Name': 'Ada' }],
+      }),
+    );
+
+    expect(report.unmatched).toEqual([]);
+    expect(report.extraColumns).toEqual([]);
+    expect(report.mapping).toEqual([
+      { placeholder: 'ClientName', column: 'Client Name', source: 'auto' },
+    ]);
+  });
+
+  it('uses a manual pick and counts its empty values', () => {
+    const report = buildPreflightReport(
+      input({
+        placeholders: ['ClientName'],
+        columns: ['Name', 'Full Name'],
+        rows: [{ Name: 'Ada', 'Full Name': '' }, { Name: 'Bob', 'Full Name': 'Bob B' }],
+        mapping: { ClientName: 'Full Name' },
+      }),
+    );
+
+    expect(report.mapping).toEqual([
+      { placeholder: 'ClientName', column: 'Full Name', source: 'manual' },
+    ]);
+    expect(report.unmatched).toEqual([]);
+    expect(report.emptyValues).toEqual([{ name: 'ClientName', emptyCount: 1 }]);
+    expect(report.extraColumns).toEqual(['Name']);
+  });
+
+  it('asks first when a manual pick is cleared', () => {
+    const report = buildPreflightReport(
+      input({ placeholders: ['ClientName'], mapping: { ClientName: null } }),
+    );
+
+    expect(report.mapping).toEqual([
+      { placeholder: 'ClientName', column: null, source: 'none' },
+    ]);
+    expect(report.unmatched).toEqual(['ClientName']);
+    expect(report.status).toBe('warn');
+  });
+
   it('blocks a template with no placeholders', () => {
     const report = buildPreflightReport(input({ placeholders: [] }));
 

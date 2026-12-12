@@ -1,3 +1,4 @@
+import { columnKey, resolveMapping, type ColumnMapping, type MappingOverrides } from '../data/mapping';
 import { inspectTemplate } from '../docx/validate';
 import type { MergeRow } from './engine';
 import { expandFileName } from './naming';
@@ -30,6 +31,10 @@ export type PreflightReport = {
   emptyValues: EmptyValue[];
   duplicateFileNames: string[];
   rowCount: number;
+  /** All columns in the data file, in file order. */
+  columns: string[];
+  /** The column for each placeholder, after the manual picks. */
+  mapping: ColumnMapping[];
 };
 
 export type PreflightInput = {
@@ -38,17 +43,15 @@ export type PreflightInput = {
   columns: string[];
   rows: MergeRow[];
   fileNamePattern: string;
+  /** Manual placeholder-to-column picks. */
+  mapping?: MappingOverrides;
 };
-
-function key(value: string): string {
-  return value.trim().toLowerCase();
-}
 
 function valueOf(row: MergeRow, name: string): string {
   if (Object.prototype.hasOwnProperty.call(row, name)) return row[name] ?? '';
-  const wanted = key(name);
+  const wanted = columnKey(name);
   for (const column of Object.keys(row)) {
-    if (key(column) === wanted) return row[column] ?? '';
+    if (columnKey(column) === wanted) return row[column] ?? '';
   }
   return '';
 }
@@ -70,17 +73,21 @@ function duplicateNames(rows: MergeRow[], pattern: string): string[] {
 
 /** Build the preflight report. Pure: same input gives the same report. */
 export function buildPreflightReport(input: PreflightInput): PreflightReport {
-  const placeholderKeys = new Set(input.placeholders.map(key));
-  const columnKeys = new Set(input.columns.map(key));
+  const mapping = resolveMapping(input.placeholders, input.columns, input.mapping);
+  const matched = mapping.filter((entry) => entry.column).map((entry) => entry.placeholder);
+  const unmatched = mapping.filter((entry) => !entry.column).map((entry) => entry.placeholder);
 
-  const matched = input.placeholders.filter((name) => columnKeys.has(key(name)));
-  const unmatched = input.placeholders.filter((name) => !columnKeys.has(key(name)));
-  const extraColumns = input.columns.filter((column) => !placeholderKeys.has(key(column)));
+  const usedColumns = new Set(
+    mapping.filter((entry) => entry.column).map((entry) => columnKey(entry.column as string)),
+  );
+  const extraColumns = input.columns.filter((column) => !usedColumns.has(columnKey(column)));
 
-  const emptyValues: EmptyValue[] = matched
-    .map((name) => ({
-      name,
-      emptyCount: input.rows.filter((row) => valueOf(row, name).trim() === '').length,
+  const emptyValues: EmptyValue[] = mapping
+    .filter((entry) => entry.column)
+    .map((entry) => ({
+      name: entry.placeholder,
+      emptyCount: input.rows.filter((row) => valueOf(row, entry.column as string).trim() === '')
+        .length,
     }))
     .filter((entry) => entry.emptyCount > 0);
 
@@ -177,6 +184,8 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     emptyValues,
     duplicateFileNames,
     rowCount: input.rows.length,
+    columns: [...input.columns],
+    mapping,
   };
 }
 

@@ -8,6 +8,8 @@ import { startMerge } from './lib/merge/client';
 import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
 import { blockReason, buildPreflight, toReportPreflight, type PreflightReport } from './lib/merge/preflight';
 import { parseDataFile } from './lib/data/file';
+import { rowsForMapping, type MappingOverrides } from './lib/data/mapping';
+import { columnStats, PREVIEW_ROW_LIMIT, previewRows } from './lib/data/preview';
 import {
   clearAllSaved,
   createDataFile,
@@ -268,6 +270,12 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [editPlaceholders, setEditPlaceholders] = useState('');
   const [preflight, setPreflight] = useState<PreflightReport | null>(null);
   const [preflightError, setPreflightError] = useState<string | null>(null);
+  const [mappingOverrides, setMappingOverrides] = useState<MappingOverrides>({});
+  const [preview, setPreview] = useState<{
+    id: string;
+    columns: string[];
+    rows: Record<string, string>[];
+  } | null>(null);
   const [resultSearch, setResultSearch] = useState('');
   const [openPreview, setOpenPreview] = useState<string | null>(null);
   const [templateSearch, setTemplateSearch] = useState('');
@@ -328,8 +336,12 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
             columns: dataFile.columns,
             rows,
             fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
+            mapping: mappingOverrides,
           });
-          if (alive) setPreflight(report);
+          if (alive) {
+            setPreflight(report);
+            setPreview({ id: dataFile.id, columns: dataFile.columns, rows });
+          }
         } catch (error) {
           if (alive) setPreflightError(toUserMessage(error));
         }
@@ -340,7 +352,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       alive = false;
       clearTimeout(timer);
     };
-  }, [step, templateId, dataFileId, templates, dataFiles, fileNamePattern]);
+  }, [step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -718,7 +730,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
 
     const run = startMerge(
       templateBytes,
-      rows,
+      rowsForMapping(rows, preflight?.mapping ?? []),
       {
         missing: 'keep',
         fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
@@ -1489,6 +1501,136 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                   </div>
                 ) : (
                   !preflightError && <p className="field-hint" style={{ marginBottom: 20 }}>Checking the template and the rows…</p>
+                )}
+
+                {preflight && (
+                  <div className="panel-flat" style={{ marginBottom: 20 }}>
+                    <div className="flex items-center gap-2" style={{ paddingBottom: 6 }}>
+                      <Icon name="sliders" size={15} />
+                      <p className="check-title">Placeholders and columns</p>
+                    </div>
+                    <p className="check-detail" style={{ marginBottom: 10 }}>
+                      Each placeholder takes a value from one column. Change a column when the
+                      match is wrong.
+                    </p>
+                    <div className="table-scroll">
+                      <table className="data-table map-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Placeholder</th>
+                            <th scope="col">Column</th>
+                            <th scope="col">Match</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {preflight.mapping.map((entry, index) => (
+                            <tr key={entry.placeholder}>
+                              <td>
+                                <code>{`{{${entry.placeholder}}}`}</code>
+                              </td>
+                              <td>
+                                <label className="sr-only" htmlFor={`map-column-${index}`}>
+                                  Column for {entry.placeholder}
+                                </label>
+                                <select
+                                  id={`map-column-${index}`}
+                                  className="field"
+                                  value={entry.column ?? ''}
+                                  onChange={event => {
+                                    const value = event.target.value;
+                                    setMappingOverrides(previous => ({
+                                      ...previous,
+                                      [entry.placeholder]: value || null,
+                                    }));
+                                  }}
+                                >
+                                  <option value="">No column</option>
+                                  {preflight.columns.map(column => (
+                                    <option key={column} value={column}>
+                                      {column}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td>
+                                <span
+                                  className={`map-source${
+                                    entry.source === 'none' ? ' is-none' : ''
+                                  }`}
+                                >
+                                  {entry.source === 'auto'
+                                    ? 'Auto'
+                                    : entry.source === 'manual'
+                                      ? 'Manual'
+                                      : 'No column'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {preview && preview.id === dataFileId && (
+                  <div className="panel-flat" style={{ marginBottom: 20 }}>
+                    <div
+                      className="flex items-center justify-between gap-3"
+                      style={{ paddingBottom: 6 }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Icon name="table" size={15} />
+                        <p className="check-title">Data preview</p>
+                      </div>
+                      <span className="status-pill status-idle">
+                        {Math.min(preview.rows.length, PREVIEW_ROW_LIMIT)} of {preview.rows.length}{' '}
+                        rows
+                      </span>
+                    </div>
+                    <div className="table-scroll">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">#</th>
+                            {preview.columns.map(column => (
+                              <th key={column} scope="col">
+                                {column}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {previewRows(preview.rows).map((row, index) => (
+                            <tr key={index}>
+                              <td className="row-number">{index + 1}</td>
+                              {preview.columns.map(column => {
+                                const value = row[column] ?? '';
+                                return (
+                                  <td key={column}>
+                                    {value ? value : <span className="cell-empty">empty</span>}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="stats-row" aria-label="Empty cells for each column">
+                      {columnStats(preview.rows, preview.columns).map(stat => (
+                        <span
+                          key={stat.column}
+                          className={`stat-chip${stat.emptyCount > 0 ? ' is-warn' : ''}`}
+                        >
+                          <span className="stat-name">{stat.column}</span>
+                          <span className="stat-value">
+                            {stat.emptyCount === 0 ? 'no empty cells' : `${stat.emptyCount} empty`}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
                 {isGenerating ? (

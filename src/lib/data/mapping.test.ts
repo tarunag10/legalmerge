@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { columnKey, resolveMapping, rowsForMapping } from './mapping';
+
+describe('columnKey', () => {
+  it('ignores case, spaces and underscores', () => {
+    expect(columnKey(' Client Name ')).toBe('clientname');
+    expect(columnKey('client_name')).toBe('clientname');
+    expect(columnKey('CLIENTNAME')).toBe('clientname');
+  });
+});
+
+describe('resolveMapping', () => {
+  it('matches names without regard to case or spaces', () => {
+    const mapping = resolveMapping(['ClientName', 'case number'], ['Client Name', 'Case_Number']);
+
+    expect(mapping).toEqual([
+      { placeholder: 'ClientName', column: 'Client Name', source: 'auto' },
+      { placeholder: 'case number', column: 'Case_Number', source: 'auto' },
+    ]);
+  });
+
+  it('leaves a placeholder with no close column unmapped', () => {
+    const mapping = resolveMapping(['Amount'], ['Client Name']);
+
+    expect(mapping).toEqual([{ placeholder: 'Amount', column: null, source: 'none' }]);
+  });
+
+  it('uses a manual pick over the automatic match', () => {
+    const mapping = resolveMapping(['ClientName'], ['ClientName', 'Full Name'], {
+      ClientName: 'Full Name',
+    });
+
+    expect(mapping).toEqual([
+      { placeholder: 'ClientName', column: 'Full Name', source: 'manual' },
+    ]);
+  });
+
+  it('takes a manual pick with no column as unmapped', () => {
+    const mapping = resolveMapping(['ClientName'], ['ClientName'], { ClientName: null });
+
+    expect(mapping).toEqual([{ placeholder: 'ClientName', column: null, source: 'none' }]);
+  });
+
+  it('ignores a manual pick that is not in the data', () => {
+    const mapping = resolveMapping(['ClientName'], ['ClientName'], { ClientName: 'Gone' });
+
+    expect(mapping[0]).toMatchObject({ column: null, source: 'none' });
+  });
+});
+
+describe('rowsForMapping', () => {
+  it('copies a mapped value onto the placeholder name', () => {
+    const rows = rowsForMapping([{ 'Client Name': 'Ada' }], [
+      { placeholder: 'ClientName', column: 'Client Name', source: 'auto' },
+    ]);
+
+    expect(rows[0]).toEqual({ 'Client Name': 'Ada', ClientName: 'Ada' });
+  });
+
+  it('keeps rows unchanged when a placeholder has no column', () => {
+    const source = [{ Amount: '' }];
+    const rows = rowsForMapping(source, [
+      { placeholder: 'Amount', column: null, source: 'none' },
+    ]);
+
+    expect(rows).toEqual(source);
+    expect(rows[0]).not.toBe(source[0]);
+  });
+
+  it('gives an empty value when the mapped column is missing from a row', () => {
+    const rows = rowsForMapping([{ Other: 'x' }], [
+      { placeholder: 'Name', column: 'Full Name', source: 'auto' },
+    ]);
+
+    expect(rows[0]).toEqual({ Other: 'x', Name: '' });
+  });
+});
