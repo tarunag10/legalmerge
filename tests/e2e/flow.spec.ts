@@ -3,8 +3,14 @@ import { expect, test } from '@playwright/test';
 import JSZip from 'jszip';
 import { fixture, uploadData, uploadTemplate } from './helpers';
 
+const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+  version: string;
+};
+
 type Report = {
   reportVersion: number;
+  appVersion: string;
+  generatedAt: string | null;
   summary: {
     documentCount: number;
     status: string;
@@ -45,6 +51,8 @@ test('happy path: upload, merge four rows, download ZIP and report', async ({ pa
   expect(reportPath).not.toBeNull();
   const report = JSON.parse(readFileSync(reportPath as string, 'utf8')) as Report;
   expect(report.reportVersion).toBe(1);
+  expect(report.appVersion).toBe(pkg.version);
+  expect(typeof report.generatedAt).toBe('string');
   expect(report.summary.status).toBe('ok');
   expect(report.summary.documentCount).toBe(4);
   expect(report.summary.documentsWithIssues).toBe(0);

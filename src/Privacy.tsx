@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { themeToggleLabel, type ResolvedTheme, type ThemePreference } from './lib/theme';
+import { APP_VERSION } from './lib/version';
 
 type PrivacyProps = {
   onNavigate: (page: 'home' | 'guide' | 'privacy') => void;
@@ -210,12 +211,21 @@ export default function Privacy({
                 <li>No accounts. You do not need to sign in.</li>
                 <li>No analytics, tracking, cookies or advertising.</li>
                 <li>No third-party scripts, fonts or images.</li>
+                <li>
+                  The diagnostics file never holds file content. It holds the app version, your
+                  browser name and recent app events.
+                </li>
               </ul>
               <p>
                 After the app files load, the page makes no network requests. The app files come
                 from the web server that hosts LegalMerge (Vercel). Like any web server, it sees
                 standard request details for those files, such as your IP address, browser type and
                 the page you opened. It does not get the content of your files.
+              </p>
+              <p>
+                The Report a problem link opens a GitHub issue form in a new tab. Nothing goes to
+                GitHub until you choose to submit the issue. If you attach the diagnostics file, it
+                holds no file content.
               </p>
             </section>
 
@@ -280,7 +290,7 @@ export default function Privacy({
       <footer className="footer">
         <div className="container">
           <p style={{ margin: 0 }}>
-            LegalMerge · Files stay in your browser · Created by Tarun Agarwal
+            LegalMerge · v{APP_VERSION} · Files stay in your browser · Created by Tarun Agarwal
           </p>
           <div
             style={{

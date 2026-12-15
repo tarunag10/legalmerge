@@ -2,6 +2,7 @@
   "name": "legalmerge",
   "private": true,
   "type": "module",
+  "version": "0.1.0",
   "description": "Client-side Word mail merge. Your files stay in the browser.",
   "license": "UNLICENSED",
   "repository": {

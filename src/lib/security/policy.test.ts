@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { CONTENT_SECURITY_POLICY, INLINE_THEME_SCRIPT_HASH, SECURITY_HEADERS } from './policy';
 
 type VercelConfig = {
+  buildCommand?: string;
+  installCommand?: string;
+  outputDirectory?: string;
   headers?: { source: string; headers: { key: string; value: string }[] }[];
   rewrites?: { source: string; destination: string }[];
 };
@@ -77,7 +80,11 @@ describe('security headers', () => {
     }
   });
 
-  it('keeps the single-page app rewrite', () => {
-    expect(vercel.rewrites).toEqual([{ source: '/(.*)', destination: '/index.html' }]);
+  it('has no catch-all rewrite and pins the Vercel build', () => {
+    // The app has no client-side URL routes, so no rewrite is needed.
+    expect(vercel.rewrites).toBeUndefined();
+    expect(vercel.buildCommand).toBe('npm run build');
+    expect(vercel.installCommand).toBe('npm ci');
+    expect(vercel.outputDirectory).toBe('dist');
   });
 });

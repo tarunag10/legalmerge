@@ -80,6 +80,9 @@ describe('network guard', () => {
     for (const source of remoteSamples) {
       expect(findRemoteResourceUse(source).length, source).toBeGreaterThan(0);
     }
+    expect(
+      findRemoteResourceUse('<link rel="canonical" href="https://legalmerge.vercel.app/">'),
+    ).toEqual([]);
 
     const trackingSamples = [
       `const s = document.createElement('script'); s.src = 'https://www.googletagmanager.com/gtm.js';`,

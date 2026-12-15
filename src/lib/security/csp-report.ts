@@ -1,3 +1,5 @@
+import { logEvent } from '../log';
+
 export type CspViolationDetails = {
   effectiveDirective?: string;
   violatedDirective?: string;
@@ -20,6 +22,9 @@ export function describeCspViolation(details: CspViolationDetails): string {
 export function installCspReporter(target: EventTarget = document): () => void {
   const onViolation = (event: Event) => {
     const violation = event as SecurityPolicyViolationEvent;
+    logEvent('csp:blocked', {
+      directive: violation.effectiveDirective || violation.violatedDirective || 'unknown',
+    });
     console.error(describeCspViolation(violation), {
       directive: violation.effectiveDirective || violation.violatedDirective,
       blocked: violation.blockedURI,

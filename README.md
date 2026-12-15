@@ -4,7 +4,12 @@ Client-side mail merge for Word templates. Upload a `.docx` with `{{placeholders
 `.csv`, `.tsv` or `.xlsx` data, generate one document per row, download as individual files or
 a ZIP. All processing stays in the browser.
 
-Stack: React 19, TypeScript, Vite 7, Tailwind CSS 4, JSZip. Static deploy on Vercel.
+Stack: React 19, TypeScript, Vite 7, Tailwind CSS 4, JSZip. Static deploy on Vercel. Current
+version: 0.1.0.
+
+Docs: [evals and quality gates](docs/EVALS.md), [release and launch](docs/RELEASE.md),
+[compatibility and limits](docs/COMPATIBILITY.md), [security policy](SECURITY.md),
+[contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md).
 
 ```bash
 npm ci
@@ -21,6 +26,10 @@ npm run eval:cli         # built CLI against the golden fixtures
 npm run evals            # coverage, perf, bundle and CLI checks
 npm run format           # Prettier
 ```
+
+The app version comes from `package.json` through `__APP_VERSION__`. The footer and every
+`merge-report.json` show the same value. The production build on Vercel uses Node 20
+(`.nvmrc`), runs `npm run build`, and serves `dist/`.
 
 CI runs the production dependency audit, typecheck, lint, unit tests with coverage, the
 performance test, build, bundle budget check, CLI fixture eval, and Playwright tests (including
@@ -72,5 +81,14 @@ advisories in production dependencies (`npm audit --omit=dev --audit-level=high`
 lockfile diff. Do not add a package or an override for a known transitive fix without a test run.
 Dev-only advisories that need a major upgrade are tracked as follow-ups; the current Vitest 3
 tooling has known advisories that do not ship in the static build.
+
+## Support and licence
+
+The footer and Settings show the app version. Settings has **Report a problem**, which opens
+a GitHub issue with a prefilled template, and **Download diagnostics**. The diagnostics file
+holds the app version, the browser name and the last 50 redacted app events. It holds no file
+content.
+
+LegalMerge is proprietary software. See [LICENSE](LICENSE).
 
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the defect register and the phases.

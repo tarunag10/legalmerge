@@ -1,0 +1,66 @@
+# Changelog
+
+All notable changes to LegalMerge are recorded here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The project follows [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-15
+
+First release.
+
+### Added
+
+- Client-side Word mail merge. Runs in a Web Worker with progress and a Cancel button.
+- Placeholders in the document body, tables, text boxes, headers, footers, footnotes and
+  endnotes. Placeholders that Word splits across runs are joined and merged.
+- Partial tracked changes support: inserted text is merged, deleted text is left as it is.
+  Right-to-left text and 40-page templates are supported.
+- Data readers for `.csv`, `.tsv`, `.txt` (Papa Parse) and `.xlsx` / `.xlsm` (SheetJS, first
+  worksheet). Quoted commas, quoted line breaks, BOMs, UTF-8, UTF-16 and Windows-1252 fallback
+  work. Dates and currency use the Excel display format.
+- Preflight check before each merge: template parts, placeholder and column matches, empty
+  values, repeated file names, and manual column mapping.
+- Output file name pattern with `{{Column}}`, `{{Index}}`, `{{RowNum}}`, sanitising, reserved
+  name prefixes and duplicate suffixes.
+- Saved templates and data files in IndexedDB, with migration from old `localStorage` keys,
+  quota messages, delete confirm with 5-second undo, Delete all data, Session only mode, and
+  template export.
+- `merge-report.json` with template, dataset and output SHA-256 hashes, options, preflight
+  warnings and issue counts.
+- CLI (`packages/cli`) with `--template`, `--data`, `--out`, `--pattern`, `--missing`, `--map`,
+  `--strict` and `--report`. Output is deterministic.
+- Accessible UI with WCAG 2.2 AA axe checks, keyboard shortcuts, focus management, three theme
+  choices (system, light, dark) and a plain error message with a next step for every failure.
+- Security headers on Vercel and in local preview, a hashed inline theme script, a strict
+  Content Security Policy, and a guard test that blocks network APIs and remote assets.
+- Privacy page that explains what is stored, where, and how to delete it.
+- Version stamp from `package.json` in the footer and in every merge report.
+- Support links: a Report a problem link with a prefilled GitHub issue template, and a
+  diagnostics download with the app version, browser name and the last 50 redacted app
+  events. It holds no file content.
+- SEO and sharing: description, canonical URL, Open Graph and Twitter tags, a 1200x630 share
+  image, `robots.txt` and `sitemap.xml`. No analytics.
+- Fixture corpus, golden hash manifest and text snapshots, Playwright flows and axe checks,
+  a performance check (500 rows x 60 kB under 6 s), a 300 kB gzip initial bundle budget, and
+  the CI gate.
+- Documentation: `docs/EVALS.md`, `docs/RELEASE.md`, `docs/COMPATIBILITY.md`, `SECURITY.md`,
+  `CONTRIBUTING.md` and the in-app guide.
+
+### Security
+
+- No network requests after the page loads. The app has no accounts and no backend.
+- Dependency audit in CI fails on high or critical advisories in production dependencies.
+- Untrusted `.docx` packages are checked for corrupt zips, renamed `.doc` files, zero-byte
+  files, more than 20,000 zip entries and more than 200 MB total uncompressed size.
+
+### Known limits
+
+- `.doc` and PDF templates are not supported. Convert to `.docx` first.
+- Legacy `.xls` workbooks are not supported. Save as `.xlsx` first.
+- Native Word `MERGEFIELD` fields, conditional blocks and loops are not supported.
+- Placeholders in Word comments are not replaced.
+- The browser tests in CI run in Chromium only. Chrome, Edge, Firefox and Safari are the
+  intended targets.

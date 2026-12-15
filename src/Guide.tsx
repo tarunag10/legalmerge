@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { themeToggleLabel, type ResolvedTheme, type ThemePreference } from './lib/theme';
+import { APP_VERSION } from './lib/version';
 
 type GuideProps = {
   onNavigate: (page: 'home' | 'guide' | 'privacy') => void;
@@ -86,6 +87,8 @@ const SECTIONS = [
   { id: 'download', n: '06', title: 'Download and check' },
   { id: 'example', n: '07', title: 'Full example' },
   { id: 'faq', n: '08', title: 'Questions' },
+  { id: 'limits', n: '09', title: 'Known limits' },
+  { id: 'compatibility', n: '10', title: 'Compatibility' },
 ];
 
 const FAQ = [
@@ -103,7 +106,7 @@ const FAQ = [
   },
   {
     q: 'Is there a limit on how many documents I can make?',
-    a: 'There is no set limit. Very large files take longer because the work runs in your browser. For best results, keep batches under 500 rows.',
+    a: 'The app has no hard row limit. Large batches depend on your device memory. The performance test runs 500 rows with a 60 kB template and must finish in under 6 seconds. The test corpus also holds a 2,000-row file.',
   },
   {
     q: 'Can I use .doc files or PDFs?',
@@ -596,6 +599,237 @@ export default function Guide({
               </div>
             </section>
 
+            {/* Limits */}
+            <section id="limits" className="card prose-card reveal guide-wide">
+              <div className="card-head">
+                <div>
+                  <p className="guide-kicker">09 · Limits</p>
+                  <h2>Known limits</h2>
+                </div>
+              </div>
+              <p>
+                These limits come from the merge code and the test suite. The app shows a plain
+                message when an input breaks one of them.
+              </p>
+              <div
+                className="table-scroll"
+                role="region"
+                aria-label="Known limits table"
+                // The table scrolls sideways, so it needs a tab stop for keyboards.
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                tabIndex={0}
+              >
+                <table className="data-table guide-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Item</th>
+                      <th scope="col">Limit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Template file</td>
+                      <td>
+                        .docx only. .doc and PDF files are rejected. Save as .docx in Word first.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Data file</td>
+                      <td>
+                        .csv, .tsv, .txt or .xlsx. The app reads the first worksheet. Legacy .xls is
+                        not supported.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Package size</td>
+                      <td>
+                        Up to 20,000 zip entries and 200 MB total uncompressed size. Larger packages
+                        are rejected.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Rows</td>
+                      <td>
+                        No hard cap in the app. The performance check covers 500 rows with a 60 kB
+                        template in under 6 seconds. Very large batches depend on device memory.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Placeholders</td>
+                      <td>
+                        {'{{Name}}'} only. Native Word MERGEFIELD fields, conditional blocks and
+                        loops are not supported.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Missing column</td>
+                      <td>
+                        The placeholder stays as written, for example {'{{Name}}'}. The merge report
+                        lists it as an unresolved placeholder.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Word comments</td>
+                      <td>
+                        Comments are copied unchanged. Placeholders in comments are not replaced.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Browsers</td>
+                      <td>
+                        Chrome, Edge, Firefox and Safari are the intended targets. The browser tests
+                        run in Chromium only.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Compatibility */}
+            <section id="compatibility" className="card prose-card reveal guide-wide">
+              <div className="card-head">
+                <div>
+                  <p className="guide-kicker">10 · Compatibility</p>
+                  <h2>What works</h2>
+                </div>
+              </div>
+              <p>
+                Each row below is checked by a fixture or a golden test, unless the note says
+                otherwise. The full matrix is in docs/EVALS.md.
+              </p>
+              <h3>Word templates</h3>
+              <div
+                className="table-scroll"
+                role="region"
+                aria-label="Word template compatibility table"
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                tabIndex={0}
+              >
+                <table className="data-table guide-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Construct</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Note</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Body text, tables, text boxes</td>
+                      <td>Supported</td>
+                      <td>
+                        Formatting is kept. Merged placeholders take the format of the first run.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Headers and footers</td>
+                      <td>Supported</td>
+                      <td>Every header and footer part is merged.</td>
+                    </tr>
+                    <tr>
+                      <td>Placeholder split across runs</td>
+                      <td>Supported</td>
+                      <td>The runs are joined and the report records the repair.</td>
+                    </tr>
+                    <tr>
+                      <td>Tracked changes</td>
+                      <td>Partial</td>
+                      <td>Inserted text is merged. Deleted text is left as it is.</td>
+                    </tr>
+                    <tr>
+                      <td>Right-to-left text</td>
+                      <td>Supported</td>
+                      <td>Direction markup is kept.</td>
+                    </tr>
+                    <tr>
+                      <td>Images, styles, numbering, themes</td>
+                      <td>Supported</td>
+                      <td>Copied unchanged.</td>
+                    </tr>
+                    <tr>
+                      <td>Footnotes and endnotes</td>
+                      <td>Supported</td>
+                      <td>Merged when present. There is no dedicated fixture.</td>
+                    </tr>
+                    <tr>
+                      <td>Comments</td>
+                      <td>Not merged</td>
+                      <td>Copied unchanged.</td>
+                    </tr>
+                    <tr>
+                      <td>MERGEFIELD, conditionals, loops</td>
+                      <td>Not supported</td>
+                      <td>Use {'{{Name}}'} placeholders.</td>
+                    </tr>
+                    <tr>
+                      <td>Corrupt, renamed or empty .docx</td>
+                      <td>Rejected</td>
+                      <td>Plain message with the next step.</td>
+                    </tr>
+                    <tr>
+                      <td>Zip bomb or very large package</td>
+                      <td>Rejected</td>
+                      <td>20,000 zip entries or 200 MB total uncompressed.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <h3>Data files</h3>
+              <div
+                className="table-scroll"
+                role="region"
+                aria-label="Data file compatibility table"
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                tabIndex={0}
+              >
+                <table className="data-table guide-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Input</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Note</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>CSV, TSV, TXT</td>
+                      <td>Supported</td>
+                      <td>
+                        Quoted commas, line breaks in cells, byte order marks, UTF-8, UTF-16 and
+                        Windows-1252 fallback.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>XLSX, XLSM</td>
+                      <td>Supported</td>
+                      <td>
+                        First worksheet only. Dates and currency use the Excel display format.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Column names</td>
+                      <td>Supported</td>
+                      <td>
+                        First row. Case, spaces and underscores are ignored. Duplicate names get _2,
+                        _3.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Empty header or no rows</td>
+                      <td>Rejected</td>
+                      <td>Plain message with the next step.</td>
+                    </tr>
+                    <tr>
+                      <td>Legacy .xls</td>
+                      <td>Not supported</td>
+                      <td>Save the sheet as .xlsx first.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
             <div className="guide-cta">
               <button type="button" className="btn btn-primary btn-lg" onClick={goHome}>
                 Open LegalMerge
@@ -609,7 +843,7 @@ export default function Guide({
       <footer className="footer">
         <div className="container">
           <p style={{ margin: 0 }}>
-            LegalMerge · Files stay in your browser · Created by Tarun Agarwal
+            LegalMerge · v{APP_VERSION} · Files stay in your browser · Created by Tarun Agarwal
           </p>
           <div
             style={{

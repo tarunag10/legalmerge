@@ -39,6 +39,9 @@ import { isSessionOnly, setSessionOnly } from './lib/storage/session';
 import { templateFile } from './lib/storage/exportTemplate';
 import { UndoSlot } from './lib/storage/undo';
 import { firstRunChecklist } from './lib/onboarding';
+import { logEvent, recentLogEvents } from './lib/log';
+import { buildIssueUrl, buildSupportDiagnostics, DIAGNOSTICS_FILE_NAME } from './lib/support';
+import { APP_VERSION } from './lib/version';
 import {
   buildSampleTemplate,
   SAMPLE_COLUMNS,
@@ -368,6 +371,7 @@ export default function App({
 
   // Load saved work on mount. Templates and data files both live in IndexedDB.
   useEffect(() => {
+    logEvent('app:started', { version: APP_VERSION });
     let alive = true;
     void (async () => {
       try {
@@ -502,6 +506,7 @@ export default function App({
           ? `${detected.length} placeholder${detected.length === 1 ? '' : 's'} found.`
           : 'No placeholders found.',
       );
+      logEvent('template:loaded', { placeholders: detected.length });
     } catch (error) {
       setFile(null);
       setDetectedPlaceholders([]);
@@ -588,6 +593,7 @@ export default function App({
       }
     }
 
+    logEvent('template:saved');
     setTemplates([newTemplate, ...templates]);
     setFile(null);
     setTemplateName('');
@@ -833,6 +839,10 @@ export default function App({
       }
     }
 
+    logEvent('data:saved', {
+      rows: parsedData.rows.length,
+      columns: parsedData.columns.length,
+    });
     setDataFiles([newDataFile, ...dataFiles]);
     setParsedData(null);
     // The Save button goes away, so put focus back at the top of the step.
@@ -895,6 +905,7 @@ export default function App({
       setOpenPreview(null);
       setStep(3);
       setAnnouncement('Sample project loaded.');
+      logEvent('sample:loaded');
     } catch (error) {
       setMergeError(toUserMessage(error));
     } finally {
@@ -930,6 +941,7 @@ export default function App({
       return;
     }
 
+    logEvent('merge:started', { rows: rows.length });
     setMergeError(null);
     setMergeReport(null);
     setMergeProgress({ done: 0, total: rows.length });
@@ -956,6 +968,10 @@ export default function App({
 
     try {
       const result = await run.promise;
+      logEvent('merge:finished', {
+        documents: result.outputs.length,
+        issues: result.report.summary.documentsWithIssues,
+      });
 
       setDocs(
         result.outputs.map((output, i) => ({
@@ -981,8 +997,10 @@ export default function App({
       );
     } catch (error) {
       if (error instanceof MergeCancelled) {
+        logEvent('merge:cancelled');
         setMergeError('The merge was cancelled. No files were made.');
       } else {
+        logEvent('merge:failed', { message: toUserMessage(error).slice(0, 80) });
         setMergeError(toUserMessage(error));
       }
     } finally {
@@ -996,6 +1014,16 @@ export default function App({
     if (!mergeReport) return;
     const json = `${JSON.stringify(mergeReport, null, 2)}\n`;
     downloadBytes(new TextEncoder().encode(json), REPORT_FILE_NAME, 'application/json');
+  };
+
+  const downloadDiagnostics = () => {
+    const text = buildSupportDiagnostics({
+      appVersion: APP_VERSION,
+      userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
+      events: recentLogEvents(),
+      at: new Date(),
+    });
+    downloadBytes(new TextEncoder().encode(text), DIAGNOSTICS_FILE_NAME, 'text/plain');
   };
 
   const searchTerm = resultSearch.trim().toLowerCase();
@@ -1018,6 +1046,8 @@ export default function App({
   const blockedReason = preflight ? blockReason(preflight) : null;
   const selectedTemplate = templates.find((t) => t.id === templateId) ?? null;
   const selectedData = dataFiles.find((f) => f.id === dataFileId) ?? null;
+  const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  const issueUrl = buildIssueUrl({ appVersion: APP_VERSION, userAgent });
   const totalBytes = docs.reduce((sum, d) => sum + d.bytes.byteLength, 0);
   const issueDocs = docs.filter((d) => d.issues.length > 0).length;
   const templateQuery = templateSearch.trim().toLowerCase();
@@ -2306,16 +2336,30 @@ export default function App({
             </span>
           </div>
           <p style={{ margin: 0 }}>
-            LegalMerge · Files stay in your browser · Created by Tarun Agarwal
+            LegalMerge · v{APP_VERSION} · Files stay in your browser · Created by Tarun Agarwal
           </p>
-          <button
-            type="button"
-            className="nav-link"
-            onClick={() => onNavigate('privacy')}
-            style={{ marginTop: 8 }}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              gap: 8,
+              marginTop: 8,
+              flexWrap: 'wrap',
+            }}
           >
-            Privacy
-          </button>
+            <button type="button" className="nav-link" onClick={() => onNavigate('privacy')}>
+              Privacy
+            </button>
+            <a
+              className="nav-link"
+              href={issueUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ textDecoration: 'none' }}
+            >
+              Report a problem
+            </a>
+          </div>
         </div>
       </footer>
 
@@ -2442,7 +2486,35 @@ export default function App({
             </button>
           </div>
 
-          <div style={{ paddingTop: 18 }}>
+          <div style={{ paddingTop: 18, borderTop: '1px solid var(--border)', marginTop: 18 }}>
+            <p className="check-title">Support</p>
+            <p className="check-detail" style={{ margin: '2px 0 12px' }}>
+              Version {APP_VERSION}. The diagnostics file holds the app version, your browser name
+              and the last 50 app events. It holds no file content.
+            </p>
+            <div className="btn-group">
+              <a
+                className="btn btn-secondary"
+                href={issueUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ flex: 1, textDecoration: 'none' }}
+              >
+                Report a problem
+              </a>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ flex: 1 }}
+                onClick={downloadDiagnostics}
+              >
+                <Icon name="download" size={14} />
+                Download diagnostics
+              </button>
+            </div>
+          </div>
+
+          <div style={{ paddingTop: 18, borderTop: '1px solid var(--border)', marginTop: 18 }}>
             <p className="check-title">Delete all data</p>
             <p className="check-detail" style={{ margin: '2px 0 12px' }}>
               Remove every saved template and data file from this browser. This cannot be undone.

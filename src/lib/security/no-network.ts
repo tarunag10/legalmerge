@@ -44,7 +44,11 @@ const REMOTE_RULES: readonly { name: string; pattern: RegExp }[] = [
   { name: 'remote-css-import', pattern: /@import\s+(?:url\()?\s*['"]?https?:\/\//gi },
   { name: 'remote-css-url', pattern: /url\(\s*['"]?https?:\/\//gi },
   { name: 'remote-script', pattern: /<script\b[^>]*\bsrc\s*=\s*['"]https?:\/\//gi },
-  { name: 'remote-link', pattern: /<link\b[^>]*\bhref\s*=\s*['"]https?:\/\//gi },
+  {
+    name: 'remote-link',
+    // A canonical link points to this site and does not load a resource.
+    pattern: /<link\b(?![^>]*\brel\s*=\s*['"]canonical['"])[^>]*\bhref\s*=\s*['"]https?:\/\//gi,
+  },
   { name: 'remote-image', pattern: /<img\b[^>]*\bsrc\s*=\s*['"]https?:\/\//gi },
   { name: 'remote-font', pattern: /@font-face[\s\S]{0,400}?https?:\/\//gi },
 ];

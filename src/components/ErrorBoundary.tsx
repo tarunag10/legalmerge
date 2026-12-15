@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { buildDiagnostics } from '../lib/diagnostics';
 import { toUserMessage } from '../lib/errors';
+import { recentLogEvents } from '../lib/log';
 
 type Props = { children: ReactNode; appVersion?: string };
 type State = { error: Error | null; copyState: 'idle' | 'copied' | 'failed' };
@@ -23,11 +24,13 @@ export class ErrorBoundary extends Component<Props, State> {
   private diagnosticsText(): string {
     const error = this.state.error;
     return buildDiagnostics({
+      title: 'LegalMerge crash report',
       message: error ? toUserMessage(error) : 'Unknown error',
       stack: error?.stack,
       userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
       appVersion: this.props.appVersion,
       at: new Date(),
+      events: recentLogEvents(),
     });
   }
 

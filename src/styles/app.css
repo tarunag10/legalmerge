@@ -2064,9 +2064,15 @@
       margin-bottom: 16px;
     }
 
-    .guide-stack > .guide-cta {
+    .guide-stack > .guide-cta,
+    .guide-stack > .guide-wide {
       column-span: all;
     }
+  }
+
+  .guide-table td {
+    max-width: none;
+    white-space: normal;
   }
 
   .guide-kicker {

@@ -1,9 +1,10 @@
 import { AppError } from '../errors';
 import type { MergeIssue, MergeIssueCode, MissingBehaviour } from '../docx/merge';
 import type { MergeRow } from './engine';
+import { APP_VERSION } from '../version';
 
-/** Shown in the UI footer and in every report. Keep in step with package.json. */
-export const APP_VERSION = '0.1.0';
+/** Shown in the UI footer and in every report. Comes from package.json. */
+export { APP_VERSION };
 /** Bump when the merge rules change, so old reports stay readable. */
 export const ALGORITHM_VERSION = 1;
 export const REPORT_FILE_NAME = 'merge-report.json';

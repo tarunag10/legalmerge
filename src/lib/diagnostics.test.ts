@@ -45,6 +45,15 @@ describe('buildDiagnostics', () => {
     expect(text).not.toContain('event 9\n');
   });
 
+  it('uses a neutral title by default and takes a custom title', () => {
+    expect(buildDiagnostics(fixed).startsWith('LegalMerge diagnostics')).toBe(true);
+    expect(
+      buildDiagnostics({ ...fixed, title: 'LegalMerge crash report' }).startsWith(
+        'LegalMerge crash report',
+      ),
+    ).toBe(true);
+  });
+
   it('has the same text for the same input', () => {
     expect(buildDiagnostics(fixed)).toBe(buildDiagnostics(fixed));
   });

@@ -1,9 +1,11 @@
 /**
- * Builds the text a user can copy from the crash screen or a support request.
- * It holds no file content: only the error, the browser string and a timestamp.
+ * Builds the text a user can copy from the crash screen or attach to a support request.
+ * It holds no file content: only the error, the browser string, the app version,
+ * the recent app events and a timestamp.
  */
 
 export type DiagnosticsInput = {
+  title?: string;
   message: string;
   stack?: string;
   userAgent?: string;
@@ -26,7 +28,7 @@ function formatTime(at: Date | string | undefined): string {
 
 export function buildDiagnostics(input: DiagnosticsInput): string {
   const lines = [
-    'LegalMerge crash report',
+    input.title ?? 'LegalMerge diagnostics',
     `Version: ${input.appVersion || 'unknown'}`,
     `Time: ${formatTime(input.at)}`,
     `Browser: ${input.userAgent || 'unknown'}`,
