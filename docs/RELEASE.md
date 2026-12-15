@@ -131,6 +131,6 @@ Time needed: about 30 minutes.
 
 ### Smoke test record
 
-| Date | Version | Browser | Deployment | Result | Notes |
-| ---- | ------- | ------- | ---------- | ------ | ----- |
-|      |         |         |            |        |       |
+| Date       | Version | Browser                                  | Deployment                                      | Result | Notes                                                                                                                                                                                                                                                                                                             |
+| ---------- | ------- | ---------------------------------------- | ----------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-15 | 0.1.0   | Chromium 160 (Playwright, fresh profile) | https://legalmerge.vercel.app/ (commit c193b27) | Pass   | Automated run with `plain-letter.docx` and a new 2-row `.xlsx` with a date and a currency cell. Checked merge, ZIP, report, support link, diagnostics, reload persistence and Delete all data. No external requests, console errors or CSP violations. A manual open in desktop Word or LibreOffice was not done. |
