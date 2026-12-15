@@ -6,7 +6,12 @@ import type { MergeIssue } from './lib/docx/merge';
 import { DEFAULT_FILE_NAME_PATTERN, MergeCancelled } from './lib/merge/engine';
 import { startMerge } from './lib/merge/client';
 import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
-import { blockReason, buildPreflight, toReportPreflight, type PreflightReport } from './lib/merge/preflight';
+import {
+  blockReason,
+  buildPreflight,
+  toReportPreflight,
+  type PreflightReport,
+} from './lib/merge/preflight';
 import { parseDataFile } from './lib/data/file';
 import { rowsForMapping, type MappingOverrides } from './lib/data/mapping';
 import { columnStats, PREVIEW_ROW_LIMIT, previewRows } from './lib/data/preview';
@@ -31,6 +36,17 @@ import {
 import { isSessionOnly, setSessionOnly } from './lib/storage/session';
 import { templateFile } from './lib/storage/exportTemplate';
 import { UndoSlot } from './lib/storage/undo';
+import { firstRunChecklist } from './lib/onboarding';
+import {
+  buildSampleTemplate,
+  SAMPLE_COLUMNS,
+  SAMPLE_DATA_NAME,
+  SAMPLE_FILE_NAME_PATTERN,
+  SAMPLE_PLACEHOLDERS,
+  SAMPLE_ROWS,
+  SAMPLE_TEMPLATE_FILE,
+  SAMPLE_TEMPLATE_NAME,
+} from './lib/sample/project';
 
 // Types
 interface GeneratedDoc {
@@ -196,7 +212,9 @@ const ICONS: Record<IconName, ReactNode> = {
       <path d="m9.2 11.8 2 2 3.6-3.8" />
     </>
   ),
-  spark: <path d="m12 3 1.9 5.4L19.5 10l-5.6 1.6L12 17l-1.9-5.4L4.5 10l5.6-1.6zM18.5 16.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" />,
+  spark: (
+    <path d="m12 3 1.9 5.4L19.5 10l-5.6 1.6L12 17l-1.9-5.4L4.5 10l5.6-1.6zM18.5 16.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" />
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   clock: (
     <>
@@ -206,7 +224,15 @@ const ICONS: Record<IconName, ReactNode> = {
   ),
 };
 
-function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
+function Icon({
+  name,
+  size = 16,
+  className,
+}: {
+  name: IconName;
+  size?: number;
+  className?: string;
+}) {
   return (
     <svg
       width={size}
@@ -242,7 +268,15 @@ function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavigate: (page: 'home' | 'guide') => void; darkMode?: boolean; onToggleDarkMode?: () => void }) {
+export default function App({
+  onNavigate,
+  darkMode,
+  onToggleDarkMode,
+}: {
+  onNavigate: (page: 'home' | 'guide') => void;
+  darkMode?: boolean;
+  onToggleDarkMode?: () => void;
+}) {
   // State
   const [step, setStep] = useState(1);
   const [templates, setTemplates] = useState<StoredTemplate[]>([]);
@@ -252,7 +286,10 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [docs, setDocs] = useState<GeneratedDoc[]>([]);
   const [templateName, setTemplateName] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [parsedData, setParsedData] = useState<{ columns: string[]; rows: Record<string, string>[] } | null>(null);
+  const [parsedData, setParsedData] = useState<{
+    columns: string[];
+    rows: Record<string, string>[];
+  } | null>(null);
   const [placeholders, setPlaceholders] = useState('');
   const [isDownloading, setIsDownloading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -287,6 +324,16 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [undoToast, setUndoToast] = useState<string | null>(null);
   const [undos] = useState(() => new UndoSlot<DeletedRecord>(() => setUndoToast(null)));
+  const [isFirstRun, setIsFirstRun] = useState(false);
+  const [reviewedPair, setReviewedPair] = useState<string | null>(null);
+  const [isLoadingSample, setIsLoadingSample] = useState(false);
+  const [checklistDismissed, setChecklistDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('legalmerge_checklist_hidden') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const isDarkMode = darkMode ?? false;
 
   // Load saved work on mount. Templates and data files both live in IndexedDB.
@@ -303,6 +350,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
         if (alive) {
           setTemplates(savedTemplates);
           setDataFiles(savedDataFiles);
+          if (savedTemplates.length === 0 && savedDataFiles.length === 0) setIsFirstRun(true);
         }
       } catch (error) {
         if (alive) setStorageError(toUserMessage(error));
@@ -318,8 +366,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   // report always matches what the merge will do.
   useEffect(() => {
     if (step !== 3) return;
-    const template = templates.find(t => t.id === templateId);
-    const dataFile = dataFiles.find(f => f.id === dataFileId);
+    const template = templates.find((t) => t.id === templateId);
+    const dataFile = dataFiles.find((f) => f.id === dataFileId);
     if (!template || !dataFile) return;
 
     let alive = true;
@@ -330,7 +378,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       void (async () => {
         try {
           const bytes = new Uint8Array(await template.bytes.arrayBuffer());
-          const rows = (await readDataFile(dataFile.id)) ??
+          const rows =
+            (await readDataFile(dataFile.id)) ??
             (JSON.parse(await dataFile.rows.text()) as Record<string, string>[]);
           const report = await buildPreflight(bytes, {
             columns: dataFile.columns,
@@ -341,6 +390,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
           if (alive) {
             setPreflight(report);
             setPreview({ id: dataFile.id, columns: dataFile.columns, rows });
+            setReviewedPair(`${dataFile.id}:${template.id}`);
           }
         } catch (error) {
           if (alive) setPreflightError(toUserMessage(error));
@@ -436,12 +486,15 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     if (f) await loadTemplateFile(f);
   };
 
-  const handleTemplateDrop = useCallback(async (e: React.DragEvent) => {
-    e.preventDefault();
-    setTemplateDragging(false);
-    const f = e.dataTransfer.files[0];
-    if (f) await loadTemplateFile(f);
-  }, [loadTemplateFile]);
+  const handleTemplateDrop = useCallback(
+    async (e: React.DragEvent) => {
+      e.preventDefault();
+      setTemplateDragging(false);
+      const f = e.dataTransfer.files[0];
+      if (f) await loadTemplateFile(f);
+    },
+    [loadTemplateFile],
+  );
 
   const loadDataFile = useCallback(async (f: File) => {
     setMergeError(null);
@@ -453,12 +506,15 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     }
   }, []);
 
-  const handleDataDrop = useCallback(async (e: React.DragEvent) => {
-    e.preventDefault();
-    setDataDragging(false);
-    const f = e.dataTransfer.files[0];
-    if (f) await loadDataFile(f);
-  }, [loadDataFile]);
+  const handleDataDrop = useCallback(
+    async (e: React.DragEvent) => {
+      e.preventDefault();
+      setDataDragging(false);
+      const f = e.dataTransfer.files[0];
+      if (f) await loadDataFile(f);
+    },
+    [loadDataFile],
+  );
 
   const handleDragEnter = useCallback((e: React.DragEvent, type: 'template' | 'data') => {
     e.preventDefault();
@@ -484,7 +540,10 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       id: generateId(),
       name: templateName,
       originalName: file.name,
-      placeholderNames: placeholders.split(',').map(p => p.trim()).filter(p => p),
+      placeholderNames: placeholders
+        .split(',')
+        .map((p) => p.trim())
+        .filter((p) => p),
       createdAt: Date.now(),
       size: file.size,
       bytes: file,
@@ -507,7 +566,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
   };
 
   const handleEditTemplate = (id: string) => {
-    const template = templates.find(t => t.id === id);
+    const template = templates.find((t) => t.id === id);
     if (!template) return;
     setEditingTemplateId(id);
     setEditName(template.name);
@@ -516,13 +575,16 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
 
   const handleSaveEdit = async () => {
     if (!editingTemplateId || !editName.trim()) return;
-    const existing = templates.find(t => t.id === editingTemplateId);
+    const existing = templates.find((t) => t.id === editingTemplateId);
     if (!existing) return;
 
     const updated: StoredTemplate = {
       ...existing,
       name: editName,
-      placeholderNames: editPlaceholders.split(',').map(p => p.trim()).filter(p => p),
+      placeholderNames: editPlaceholders
+        .split(',')
+        .map((p) => p.trim())
+        .filter((p) => p),
     };
 
     if (!sessionOnly) {
@@ -534,19 +596,19 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       }
     }
 
-    setTemplates(templates.map(t => t.id === editingTemplateId ? updated : t));
+    setTemplates(templates.map((t) => (t.id === editingTemplateId ? updated : t)));
     setEditingTemplateId(null);
     setEditName('');
     setEditPlaceholders('');
   };
 
   const requestDeleteTemplate = (id: string) => {
-    const template = templates.find(t => t.id === id);
+    const template = templates.find((t) => t.id === id);
     if (template) setPendingDelete({ kind: 'template', id, name: template.name });
   };
 
   const requestDeleteDataFile = (id: string) => {
-    const target = dataFiles.find(f => f.id === id);
+    const target = dataFiles.find((f) => f.id === id);
     if (target) setPendingDelete({ kind: 'dataFile', id, name: target.name });
   };
 
@@ -558,7 +620,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     setStorageError(null);
 
     if (target.kind === 'template') {
-      const record = templates.find(t => t.id === target.id);
+      const record = templates.find((t) => t.id === target.id);
       if (!record) return;
       if (!sessionOnly) {
         try {
@@ -568,11 +630,11 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
           return;
         }
       }
-      setTemplates(prev => prev.filter(t => t.id !== record.id));
+      setTemplates((prev) => prev.filter((t) => t.id !== record.id));
       if (templateId === record.id) setTemplateId(null);
       undos?.hold({ kind: 'template', record, persisted: !sessionOnly });
     } else {
-      const record = dataFiles.find(f => f.id === target.id);
+      const record = dataFiles.find((f) => f.id === target.id);
       if (!record) return;
       if (!sessionOnly) {
         try {
@@ -582,7 +644,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
           return;
         }
       }
-      setDataFiles(prev => prev.filter(f => f.id !== record.id));
+      setDataFiles((prev) => prev.filter((f) => f.id !== record.id));
       if (dataFileId === record.id) setDataFileId(null);
       undos?.hold({ kind: 'dataFile', record, persisted: !sessionOnly });
     }
@@ -608,13 +670,17 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
 
     if (held.kind === 'template') {
       const record = held.record;
-      setTemplates(prev =>
-        [record, ...prev.filter(t => t.id !== record.id)].sort((a, b) => b.createdAt - a.createdAt),
+      setTemplates((prev) =>
+        [record, ...prev.filter((t) => t.id !== record.id)].sort(
+          (a, b) => b.createdAt - a.createdAt,
+        ),
       );
     } else {
       const record = held.record;
-      setDataFiles(prev =>
-        [record, ...prev.filter(f => f.id !== record.id)].sort((a, b) => b.createdAt - a.createdAt),
+      setDataFiles((prev) =>
+        [record, ...prev.filter((f) => f.id !== record.id)].sort(
+          (a, b) => b.createdAt - a.createdAt,
+        ),
       );
     }
   };
@@ -634,7 +700,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
       return;
     }
 
-          undos?.clear();
+    undos?.clear();
     setUndoToast(null);
     setTemplates([]);
     setDataFiles([]);
@@ -647,6 +713,23 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     setSettingsOpen(false);
     setConfirmDeleteAll(false);
     setStep(1);
+    setIsFirstRun(true);
+    setReviewedPair(null);
+    setChecklistDismissed(false);
+    try {
+      localStorage.removeItem('legalmerge_checklist_hidden');
+    } catch {
+      // The list still stays visible for this tab.
+    }
+  };
+
+  const dismissChecklist = () => {
+    setChecklistDismissed(true);
+    try {
+      localStorage.setItem('legalmerge_checklist_hidden', 'true');
+    } catch {
+      // The list still stays hidden for this tab.
+    }
   };
 
   const handleExportTemplate = (template: StoredTemplate) => {
@@ -696,9 +779,71 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     setParsedData(null);
   };
 
+  const handleLoadSample = async () => {
+    if (isLoadingSample) return;
+    setIsLoadingSample(true);
+    setMergeError(null);
+    setStorageError(null);
+
+    try {
+      const bytes = await buildSampleTemplate();
+      const now = Date.now();
+      const template: StoredTemplate = {
+        id: generateId(),
+        name: SAMPLE_TEMPLATE_NAME,
+        originalName: SAMPLE_TEMPLATE_FILE,
+        placeholderNames: [...SAMPLE_PLACEHOLDERS],
+        createdAt: now,
+        size: bytes.byteLength,
+        bytes: new Blob([new Uint8Array(bytes)], { type: DOCX_MIME }),
+      };
+      const dataFile = createDataFile({
+        id: generateId(),
+        name: SAMPLE_DATA_NAME,
+        columns: [...SAMPLE_COLUMNS],
+        rows: SAMPLE_ROWS.map((row) => ({ ...row })),
+        createdAt: now,
+      });
+
+      if (!sessionOnly) {
+        try {
+          await putTemplate(template);
+          await putDataFile(dataFile);
+        } catch (error) {
+          setStorageError(toUserMessage(error));
+          return;
+        }
+      }
+
+      setTemplates((previous) => [template, ...previous]);
+      setDataFiles((previous) => [dataFile, ...previous]);
+      setTemplateId(template.id);
+      setDataFileId(dataFile.id);
+      setMappingOverrides({});
+      setFileNamePattern(SAMPLE_FILE_NAME_PATTERN);
+      setTemplateSearch('');
+      setDataSearch('');
+      setFile(null);
+      setTemplateName('');
+      setPlaceholders('');
+      setDetectedPlaceholders([]);
+      setParsedData(null);
+      setDocs([]);
+      setPreflight(null);
+      setMergeReport(null);
+      setResultSearch('');
+      setOpenPreview(null);
+      setStep(3);
+    } catch (error) {
+      setMergeError(toUserMessage(error));
+    } finally {
+      setIsLoadingSample(false);
+    }
+  };
+
   const handleGenerate = async () => {
-    const template = templates.find(t => t.id === templateId);
-    const dataFile = dataFiles.find(f => f.id === dataFileId);
+    const template = templates.find((t) => t.id === templateId);
+    const dataFile = dataFiles.find((f) => f.id === dataFileId);
     if (!template || !dataFile) return;
 
     let templateBytes: Uint8Array;
@@ -712,7 +857,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     let rows: Record<string, string>[];
     try {
       // A session-only file is not in the database, so use the copy in memory.
-      rows = (await readDataFile(dataFile.id)) ??
+      rows =
+        (await readDataFile(dataFile.id)) ??
         (JSON.parse(await dataFile.rows.text()) as Record<string, string>[]);
     } catch (error) {
       setStorageError(toUserMessage(error));
@@ -750,19 +896,22 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
     try {
       const result = await run.promise;
 
-      setDocs(result.outputs.map((output, i) => ({
-        fileName: output.fileName,
-        bytes: output.bytes,
-        text: output.text,
-        issues: output.issues,
-        rowNumber: i + 1,
-        rowPreview: Object.entries(rows[i] ?? {})
-          .map(([key, value]) => `${key}: ${value}`)
-          .join(' | '),
-      })));
+      setDocs(
+        result.outputs.map((output, i) => ({
+          fileName: output.fileName,
+          bytes: output.bytes,
+          text: output.text,
+          issues: output.issues,
+          rowNumber: i + 1,
+          rowPreview: Object.entries(rows[i] ?? {})
+            .map(([key, value]) => `${key}: ${value}`)
+            .join(' | '),
+        })),
+      );
       setResultSearch('');
       setOpenPreview(null);
       setMergeReport(result.report);
+      setIsFirstRun(false);
       setStep(4);
     } catch (error) {
       if (error instanceof MergeCancelled) {
@@ -785,36 +934,48 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
 
   const searchTerm = resultSearch.trim().toLowerCase();
   const visibleDocs = searchTerm
-    ? docs.filter(d => `${d.fileName} ${d.rowPreview} ${d.text}`.toLowerCase().includes(searchTerm))
+    ? docs.filter((d) =>
+        `${d.fileName} ${d.rowPreview} ${d.text}`.toLowerCase().includes(searchTerm),
+      )
     : docs;
-  const warnCount = preflight?.checks.filter(check => check.status === 'warn').length ?? 0;
-  const blocking = preflight?.checks.find(check => check.status === 'block') ?? null;
+  const warnCount = preflight?.checks.filter((check) => check.status === 'warn').length ?? 0;
+  const blocking = preflight?.checks.find((check) => check.status === 'block') ?? null;
   const blockedReason = preflight ? blockReason(preflight) : null;
-  const selectedTemplate = templates.find(t => t.id === templateId) ?? null;
-  const selectedData = dataFiles.find(f => f.id === dataFileId) ?? null;
+  const selectedTemplate = templates.find((t) => t.id === templateId) ?? null;
+  const selectedData = dataFiles.find((f) => f.id === dataFileId) ?? null;
   const totalBytes = docs.reduce((sum, d) => sum + d.bytes.byteLength, 0);
-  const issueDocs = docs.filter(d => d.issues.length > 0).length;
+  const issueDocs = docs.filter((d) => d.issues.length > 0).length;
   const templateQuery = templateSearch.trim().toLowerCase();
   const dataQuery = dataSearch.trim().toLowerCase();
   const visibleTemplates = templateQuery
-    ? templates.filter(t => `${t.name} ${t.placeholderNames.join(' ')}`.toLowerCase().includes(templateQuery))
+    ? templates.filter((t) =>
+        `${t.name} ${t.placeholderNames.join(' ')}`.toLowerCase().includes(templateQuery),
+      )
     : templates;
   const visibleDataFiles = dataQuery
-    ? dataFiles.filter(f => `${f.name} ${f.columns.join(' ')}`.toLowerCase().includes(dataQuery))
+    ? dataFiles.filter((f) => `${f.name} ${f.columns.join(' ')}`.toLowerCase().includes(dataQuery))
     : dataFiles;
   const patternTokens = [
     '{{Index}}',
     '{{RowNum}}',
-    ...(selectedData?.columns ?? []).slice(0, 4).map(column => `{{${column}}}`),
+    ...(selectedData?.columns ?? []).slice(0, 4).map((column) => `{{${column}}}`),
   ];
   const canOpenStep = (n: number) =>
     n < step || (n === 2 && !!templateId) || (n === 3 && !!templateId && !!dataFileId);
+  const reviewed = !!templateId && !!dataFileId && reviewedPair === `${dataFileId}:${templateId}`;
+  const checklist = firstRunChecklist({
+    hasTemplate: !!selectedTemplate,
+    hasData: !!selectedData,
+    reviewed,
+    hasDocs: docs.length > 0,
+  });
+  const showChecklist = isFirstRun && !checklistDismissed && docs.length === 0 && step < 3;
 
   const downloadAsZip = async () => {
     setIsDownloading(true);
     try {
       const zip = new JSZip();
-      docs.forEach(d => {
+      docs.forEach((d) => {
         zip.file(d.fileName, new Uint8Array(d.bytes));
       });
       const blob = await zip.generateAsync({ type: 'blob' });
@@ -900,7 +1061,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
             <div className="container">
               <div className="stepper-wrap">
                 <div className="stepper" role="group" aria-label="Steps">
-                  {STEPS.map(s => {
+                  {STEPS.map((s) => {
                     const open = canOpenStep(s.n);
                     const active = step === s.n;
                     return (
@@ -932,14 +1093,61 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
           </>
         )}
 
+        {showChecklist && (
+          <section className="container checklist-section" aria-labelledby="checklist-title">
+            <div className="card checklist-card reveal">
+              <div className="checklist-head">
+                <div>
+                  <p className="checklist-kicker">First time here?</p>
+                  <h2 id="checklist-title" className="checklist-title">
+                    Make your first letter in four steps
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm checklist-hide"
+                  onClick={dismissChecklist}
+                >
+                  Hide list
+                </button>
+              </div>
+              <div className="checklist-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleLoadSample}
+                  disabled={isLoadingSample}
+                >
+                  <Icon name="spark" size={15} />
+                  {isLoadingSample ? 'Loading sample…' : 'Load sample project'}
+                </button>
+              </div>
+              <ol className="checklist">
+                {checklist.map((item, index) => (
+                  <li key={item.id} className="checklist-item" data-done={item.done}>
+                    <span className="checklist-mark" aria-hidden="true">
+                      {item.done ? <Icon name="check" size={11} /> : index + 1}
+                    </span>
+                    <div className="checklist-copy">
+                      <p className="checklist-label">
+                        <span className="sr-only">{item.done ? 'Done: ' : 'To do: '}</span>
+                        {item.title}
+                      </p>
+                      <p className="checklist-detail">{item.detail}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        )}
+
         <div className="container" style={{ paddingBottom: 12, paddingTop: step === 4 ? 28 : 0 }}>
           <div className="card reveal" style={{ animationDelay: '120ms' }}>
             {sessionOnly && (
               <div className="notice notice-warn" style={{ marginBottom: 18 }}>
                 <Icon name="clock" size={15} />
-                <p>
-                  Session only is on. Saved files stay in this tab and are gone after a reload.
-                </p>
+                <p>Session only is on. Saved files stay in this tab and are gone after a reload.</p>
               </div>
             )}
 
@@ -967,9 +1175,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                       A Word file with placeholders like {'{{ClientName}}'}.
                     </p>
                   </div>
-                  <span className="status-pill status-idle">
-                    {templates.length} saved
-                  </span>
+                  <span className="status-pill status-idle">{templates.length} saved</span>
                 </div>
 
                 <div className="grid-split">
@@ -977,8 +1183,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                     <div
                       className={`dropzone${templateDragging ? ' is-over' : ''}`}
                       onDragOver={handleDragOver}
-                      onDragEnter={e => handleDragEnter(e, 'template')}
-                      onDragLeave={e => handleDragLeave(e, 'template')}
+                      onDragEnter={(e) => handleDragEnter(e, 'template')}
+                      onDragLeave={(e) => handleDragLeave(e, 'template')}
                       onDrop={handleTemplateDrop}
                     >
                       <input
@@ -992,9 +1198,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                         <span className="drop-icon">
                           <Icon name={file ? 'doc' : 'upload'} size={18} />
                         </span>
-                        <span className="drop-title">
-                          {file ? file.name : 'Drop a .docx here'}
-                        </span>
+                        <span className="drop-title">{file ? file.name : 'Drop a .docx here'}</span>
                         <span className="drop-hint">
                           {file
                             ? 'Drop another file to replace it'
@@ -1033,7 +1237,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                           id="template-name"
                           type="text"
                           value={templateName}
-                          onChange={e => setTemplateName(e.target.value)}
+                          onChange={(e) => setTemplateName(e.target.value)}
                           placeholder="Engagement letter"
                           className="field"
                         />
@@ -1045,7 +1249,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                           id="template-placeholders"
                           type="text"
                           value={placeholders}
-                          onChange={e => setPlaceholders(e.target.value)}
+                          onChange={(e) => setPlaceholders(e.target.value)}
                           placeholder="ClientName, CaseNumber, Date"
                           className="field"
                         />
@@ -1078,7 +1282,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                           <input
                             type="search"
                             value={templateSearch}
-                            onChange={e => setTemplateSearch(e.target.value)}
+                            onChange={(e) => setTemplateSearch(e.target.value)}
                             placeholder="Find"
                             aria-label="Find a template"
                             className="field"
@@ -1091,11 +1295,34 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                       <div className="empty">
                         <Icon name="doc" size={20} />
                         <span className="empty-title">No templates yet</span>
-                        <span>Upload a .docx to start.</span>
+                        <span>
+                          Upload a .docx with placeholders, or load the sample letter and three rows
+                          of data.
+                        </span>
+                        <div className="empty-actions">
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => document.getElementById('docx')?.click()}
+                          >
+                            Choose a .docx
+                          </button>
+                          {!showChecklist && (
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              onClick={handleLoadSample}
+                              disabled={isLoadingSample}
+                            >
+                              <Icon name="spark" size={15} />
+                              {isLoadingSample ? 'Loading sample…' : 'Load sample project'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ) : (
                       <ul className="list">
-                        {visibleTemplates.map(t => (
+                        {visibleTemplates.map((t) => (
                           <li
                             key={t.id}
                             className={`list-row${templateId === t.id ? ' is-selected' : ''}`}
@@ -1122,7 +1349,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                               <button
                                 type="button"
                                 className="row-action"
-                                onClick={e => {
+                                onClick={(e) => {
                                   e.stopPropagation();
                                   handleExportTemplate(t);
                                 }}
@@ -1132,7 +1359,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                               <button
                                 type="button"
                                 className="row-action"
-                                onClick={e => {
+                                onClick={(e) => {
                                   e.stopPropagation();
                                   handleEditTemplate(t.id);
                                 }}
@@ -1142,7 +1369,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                               <button
                                 type="button"
                                 className="row-action is-danger"
-                                onClick={e => {
+                                onClick={(e) => {
                                   e.stopPropagation();
                                   requestDeleteTemplate(t.id);
                                 }}
@@ -1189,7 +1416,9 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 <div className="card-head">
                   <div>
                     <h2 className="section-title">Add your data</h2>
-                    <p className="section-sub">A CSV, TSV or Excel file with one row per document.</p>
+                    <p className="section-sub">
+                      A CSV, TSV or Excel file with one row per document.
+                    </p>
                   </div>
                   <span className="status-pill status-idle">{dataFiles.length} saved</span>
                 </div>
@@ -1199,8 +1428,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                     <div
                       className={`dropzone${dataDragging ? ' is-over' : ''}`}
                       onDragOver={handleDragOver}
-                      onDragEnter={e => handleDragEnter(e, 'data')}
-                      onDragLeave={e => handleDragLeave(e, 'data')}
+                      onDragEnter={(e) => handleDragEnter(e, 'data')}
+                      onDragLeave={(e) => handleDragLeave(e, 'data')}
                       onDrop={handleDataDrop}
                     >
                       <input
@@ -1224,8 +1453,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                         <div className="flex items-center justify-between gap-3">
                           <p className="check-title">
                             {parsedData.rows.length} row
-                            {parsedData.rows.length === 1 ? '' : 's'} ·{' '}
-                            {parsedData.columns.length} column
+                            {parsedData.rows.length === 1 ? '' : 's'} · {parsedData.columns.length}{' '}
+                            column
                             {parsedData.columns.length === 1 ? '' : 's'}
                           </p>
                           <button
@@ -1237,7 +1466,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                           </button>
                         </div>
                         <div className="chips">
-                          {parsedData.columns.slice(0, 10).map(column => (
+                          {parsedData.columns.slice(0, 10).map((column) => (
                             <span key={column} className="chip chip-mono">
                               {column}
                             </span>
@@ -1260,7 +1489,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                       <div className="panel-flat stack-sm">
                         <p className="label">Columns in {selectedData.name}</p>
                         <div className="chips">
-                          {selectedData.columns.slice(0, 12).map(column => (
+                          {selectedData.columns.slice(0, 12).map((column) => (
                             <span key={column} className="chip chip-mono">
                               {column}
                             </span>
@@ -1282,7 +1511,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                           <input
                             type="search"
                             value={dataSearch}
-                            onChange={e => setDataSearch(e.target.value)}
+                            onChange={(e) => setDataSearch(e.target.value)}
                             placeholder="Find"
                             aria-label="Find a data file"
                             className="field"
@@ -1295,11 +1524,34 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                       <div className="empty">
                         <Icon name="table" size={20} />
                         <span className="empty-title">No data files yet</span>
-                        <span>Upload a spreadsheet to start.</span>
+                        <span>
+                          Upload a .csv, .tsv or .xlsx file. The first row must hold the column
+                          names.
+                        </span>
+                        <div className="empty-actions">
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => document.getElementById('csv')?.click()}
+                          >
+                            Choose a data file
+                          </button>
+                          {!showChecklist && (
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              onClick={handleLoadSample}
+                              disabled={isLoadingSample}
+                            >
+                              <Icon name="spark" size={15} />
+                              {isLoadingSample ? 'Loading sample…' : 'Load sample project'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ) : (
                       <ul className="list">
-                        {visibleDataFiles.map(f => (
+                        {visibleDataFiles.map((f) => (
                           <li
                             key={f.id}
                             className={`list-row${dataFileId === f.id ? ' is-selected' : ''}`}
@@ -1316,8 +1568,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                               <span className="list-main">
                                 <span className="list-title">{f.name}</span>
                                 <span className="list-meta">
-                                  {f.rowCount} row{f.rowCount === 1 ? '' : 's'} ·{' '}
-                                  {f.columns.length} column{f.columns.length === 1 ? '' : 's'} ·{' '}
+                                  {f.rowCount} row{f.rowCount === 1 ? '' : 's'} · {f.columns.length}{' '}
+                                  column{f.columns.length === 1 ? '' : 's'} ·{' '}
                                   {formatDate(f.createdAt)}
                                 </span>
                               </span>
@@ -1326,7 +1578,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                               <button
                                 type="button"
                                 className="row-action is-danger"
-                                onClick={e => {
+                                onClick={(e) => {
                                   e.stopPropagation();
                                   requestDeleteDataFile(f.id);
                                 }}
@@ -1410,12 +1662,12 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                     id="file-pattern"
                     type="text"
                     value={fileNamePattern}
-                    onChange={e => setFileNamePattern(e.target.value)}
+                    onChange={(e) => setFileNamePattern(e.target.value)}
                     placeholder="{{Name}}_{{Index}}"
                     className="field field-mono"
                   />
                   <div className="chips">
-                    {patternTokens.map(token => (
+                    {patternTokens.map((token) => (
                       <button
                         key={token}
                         type="button"
@@ -1427,8 +1679,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                     ))}
                   </div>
                   <p className="field-hint">
-                    {'{{Index}}'} numbers each file. A missing column falls back to
-                    Document_1.docx.
+                    {'{{Index}}'} numbers each file. A missing column falls back to Document_1.docx.
                   </p>
                 </div>
 
@@ -1466,7 +1717,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                       </span>
                     </div>
                     <ul className="check-list">
-                      {preflight.checks.map(check => (
+                      {preflight.checks.map((check) => (
                         <li key={check.id} className="check-row">
                           <span
                             className={`check-icon ${
@@ -1500,7 +1751,11 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                     </ul>
                   </div>
                 ) : (
-                  !preflightError && <p className="field-hint" style={{ marginBottom: 20 }}>Checking the template and the rows…</p>
+                  !preflightError && (
+                    <p className="field-hint" style={{ marginBottom: 20 }}>
+                      Checking the template and the rows…
+                    </p>
+                  )
                 )}
 
                 {preflight && (
@@ -1510,8 +1765,8 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                       <p className="check-title">Placeholders and columns</p>
                     </div>
                     <p className="check-detail" style={{ marginBottom: 10 }}>
-                      Each placeholder takes a value from one column. Change a column when the
-                      match is wrong.
+                      Each placeholder takes a value from one column. Change a column when the match
+                      is wrong.
                     </p>
                     <div className="table-scroll">
                       <table className="data-table map-table">
@@ -1536,16 +1791,16 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                                   id={`map-column-${index}`}
                                   className="field"
                                   value={entry.column ?? ''}
-                                  onChange={event => {
+                                  onChange={(event) => {
                                     const value = event.target.value;
-                                    setMappingOverrides(previous => ({
+                                    setMappingOverrides((previous) => ({
                                       ...previous,
                                       [entry.placeholder]: value || null,
                                     }));
                                   }}
                                 >
                                   <option value="">No column</option>
-                                  {preflight.columns.map(column => (
+                                  {preflight.columns.map((column) => (
                                     <option key={column} value={column}>
                                       {column}
                                     </option>
@@ -1593,7 +1848,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                         <thead>
                           <tr>
                             <th scope="col">#</th>
-                            {preview.columns.map(column => (
+                            {preview.columns.map((column) => (
                               <th key={column} scope="col">
                                 {column}
                               </th>
@@ -1604,7 +1859,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                           {previewRows(preview.rows).map((row, index) => (
                             <tr key={index}>
                               <td className="row-number">{index + 1}</td>
-                              {preview.columns.map(column => {
+                              {preview.columns.map((column) => {
                                 const value = row[column] ?? '';
                                 return (
                                   <td key={column}>
@@ -1618,7 +1873,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                       </table>
                     </div>
                     <div className="stats-row" aria-label="Empty cells for each column">
-                      {columnStats(preview.rows, preview.columns).map(stat => (
+                      {columnStats(preview.rows, preview.columns).map((stat) => (
                         <span
                           key={stat.column}
                           className={`stat-chip${stat.emptyCount > 0 ? ' is-warn' : ''}`}
@@ -1701,7 +1956,11 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                               }`}
                     </button>
                     {blockedReason && (
-                      <p role="alert" className="field-hint" style={{ margin: 0, color: 'var(--danger)' }}>
+                      <p
+                        role="alert"
+                        className="field-hint"
+                        style={{ margin: 0, color: 'var(--danger)' }}
+                      >
                         {blockedReason}
                       </p>
                     )}
@@ -1739,11 +1998,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                         : ''}
                     </p>
                   </div>
-                  <span
-                    className={`status-pill ${
-                      issueDocs === 0 ? 'status-ok' : 'status-warn'
-                    }`}
-                  >
+                  <span className={`status-pill ${issueDocs === 0 ? 'status-ok' : 'status-warn'}`}>
                     {issueDocs === 0 ? 'Clean batch' : `${issueDocs} to check`}
                   </span>
                 </div>
@@ -1796,7 +2051,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                   <input
                     type="search"
                     value={resultSearch}
-                    onChange={e => setResultSearch(e.target.value)}
+                    onChange={(e) => setResultSearch(e.target.value)}
                     placeholder="Search by file name or text"
                     aria-label="Search documents"
                     className="field"
@@ -1828,7 +2083,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                     </div>
                   )}
 
-                  {visibleDocs.map(d => (
+                  {visibleDocs.map((d) => (
                     <div key={d.fileName} className="doc-row">
                       <div className="doc-head">
                         <span className="doc-index">{String(d.rowNumber).padStart(2, '0')}</span>
@@ -1849,7 +2104,10 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                             </div>
                           )}
                         </div>
-                        <div className="doc-actions flex items-center gap-2" style={{ flex: 'none' }}>
+                        <div
+                          className="doc-actions flex items-center gap-2"
+                          style={{ flex: 'none' }}
+                        >
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -1956,7 +2214,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 id="edit-name"
                 type="text"
                 value={editName}
-                onChange={e => setEditName(e.target.value)}
+                onChange={(e) => setEditName(e.target.value)}
                 className="field"
                 placeholder="Engagement letter"
               />
@@ -1967,7 +2225,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
                 id="edit-placeholders"
                 type="text"
                 value={editPlaceholders}
-                onChange={e => setEditPlaceholders(e.target.value)}
+                onChange={(e) => setEditPlaceholders(e.target.value)}
                 className="field"
                 placeholder="ClientName, CaseNumber"
               />
@@ -2096,8 +2354,7 @@ export default function App({ onNavigate, darkMode, onToggleDarkMode }: { onNavi
             <div style={{ paddingTop: 18 }}>
               <p className="check-title">Delete all data</p>
               <p className="check-detail" style={{ margin: '2px 0 12px' }}>
-                Remove every saved template and data file from this browser. This cannot be
-                undone.
+                Remove every saved template and data file from this browser. This cannot be undone.
               </p>
               {confirmDeleteAll ? (
                 <div className="btn-group">

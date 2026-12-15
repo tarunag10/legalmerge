@@ -9,8 +9,9 @@
 :root {
   color-scheme: light;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
-    'Segoe UI Variable Text', 'Segoe UI', Inter, system-ui, sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI Variable Text',
+    'Segoe UI', Inter, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 
   --canvas: #f3f3f6;
@@ -163,8 +164,7 @@
     z-index: -1;
     pointer-events: none;
     background:
-      radial-gradient(120% 80% at 50% -20%, var(--canvas-top), transparent 70%),
-      var(--canvas);
+      radial-gradient(120% 80% at 50% -20%, var(--canvas-top), transparent 70%), var(--canvas);
     overflow: hidden;
   }
 
@@ -1182,6 +1182,127 @@
     color: var(--ink-2);
   }
 
+  .empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .checklist-section {
+    padding-bottom: 18px;
+  }
+
+  .checklist-card {
+    padding: 22px;
+  }
+
+  @media (min-width: 768px) {
+    .checklist-card {
+      padding: 24px 30px;
+    }
+  }
+
+  .checklist-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .checklist-head > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .checklist-hide {
+    flex: none;
+  }
+
+  .checklist-kicker {
+    margin: 0 0 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .checklist-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  .checklist {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .checklist-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .checklist-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin-top: 1px;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 50%;
+    color: var(--ink-3);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .checklist-item[data-done='true'] .checklist-mark {
+    border-color: var(--ok);
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
+
+  .checklist-copy {
+    min-width: 0;
+  }
+
+  .checklist-label {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 550;
+    color: var(--ink-2);
+  }
+
+  .checklist-item[data-done='true'] .checklist-label {
+    color: var(--ink-3);
+  }
+
+  .checklist-detail {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+
+  .checklist-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
   /* ---------------------------------------------------------------- */
   /* Chips and pills                                                   */
   /* ---------------------------------------------------------------- */
@@ -1533,7 +1654,11 @@
     position: relative;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #7aa8ff), var(--accent));
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--accent) 70%, #7aa8ff),
+      var(--accent)
+    );
     transition: width 320ms var(--ease-out);
   }
 
@@ -1541,12 +1666,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(255, 255, 255, 0.55),
-      transparent
-    );
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
     transform: translateX(-100%);
     animation: shimmer 1.6s linear infinite;
   }
@@ -2349,6 +2469,12 @@
 
     .card-actions .btn {
       width: 100%;
+    }
+
+    .checklist-actions .btn,
+    .empty-actions .btn,
+    .checklist-hide {
+      min-height: 44px;
     }
 
     .doc-head {

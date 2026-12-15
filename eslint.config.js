@@ -6,7 +6,7 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 import prettier from 'eslint-config-prettier';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'shots', 'coverage'] },
+  { ignores: ['dist', 'node_modules', 'shots', 'coverage', 'packages/cli/dist'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -28,7 +28,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.test.ts', '**/*.test.tsx'],
+    files: ['**/*.test.ts', '**/*.test.tsx', 'packages/cli/**/*.ts', 'scripts/*.mjs'],
     languageOptions: { globals: { ...globals.node } },
   },
   {

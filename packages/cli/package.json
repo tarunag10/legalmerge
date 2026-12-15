@@ -1,0 +1,13 @@
+{
+  "name": "@legalmerge/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Command line mail merge for CI and scripts.",
+  "type": "module",
+  "bin": {
+    "legalmerge": "./dist/bin.js"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-cli.mjs"
+  }
+}

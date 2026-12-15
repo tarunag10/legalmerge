@@ -1,0 +1,155 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { parseDataBytes } from '../../../src/lib/data/file';
+import { rowsForMapping } from '../../../src/lib/data/mapping';
+import { AppError, toUserMessage } from '../../../src/lib/errors';
+import { DEFAULT_FILE_NAME_PATTERN } from '../../../src/lib/merge/engine';
+import { runMergeJob } from '../../../src/lib/merge/job';
+import { blockReason, buildPreflight, toReportPreflight } from '../../../src/lib/merge/preflight';
+import { REPORT_FILE_NAME } from '../../../src/lib/merge/report';
+import { CliInputError, CliUsageError, parseCliArgs, USAGE, type CliCommand } from './args';
+
+export type CliIo = {
+  out: (line: string) => void;
+  err: (line: string) => void;
+};
+
+async function readInput(path: string, label: string): Promise<Uint8Array> {
+  try {
+    return new Uint8Array(await readFile(path));
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'ENOENT') throw new CliInputError(`Cannot read the ${label}: ${path}`);
+    throw new CliInputError(`Cannot open the ${label}: ${path}`);
+  }
+}
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+
+async function runMerge(
+  command: Extract<CliCommand, { kind: 'merge' }>,
+  io: CliIo,
+): Promise<number> {
+  const templateBytes = await readInput(command.template, 'template');
+  const dataBytes = await readInput(command.data, 'data file');
+  const dataset = await parseDataBytes(dataBytes, basename(command.data));
+  const pattern = command.pattern?.trim() || DEFAULT_FILE_NAME_PATTERN;
+
+  const preflight = await buildPreflight(templateBytes, {
+    columns: dataset.columns,
+    rows: dataset.rows,
+    fileNamePattern: pattern,
+    mapping: command.maps,
+  });
+
+  for (const placeholder of Object.keys(command.maps)) {
+    if (!preflight.placeholders.includes(placeholder)) {
+      const known = preflight.placeholders.join(', ') || 'none';
+      throw new CliInputError(
+        `The template has no placeholder {{${placeholder}}}. Placeholders: ${known}.`,
+      );
+    }
+  }
+  for (const [placeholder, column] of Object.entries(command.maps)) {
+    if (!preflight.columns.includes(column)) {
+      const known = preflight.columns.join(', ') || 'none';
+      throw new CliInputError(
+        `The data has no column "${column}" for {{${placeholder}}}. Columns: ${known}.`,
+      );
+    }
+  }
+
+  if (!preflight.canMerge) {
+    throw new CliInputError(blockReason(preflight) ?? 'The preflight check blocks this merge.');
+  }
+
+  const rows = rowsForMapping(dataset.rows, preflight.mapping);
+  // generatedAt stays null, so two runs on the same input give the same report.
+  const result = await runMergeJob({
+    template: templateBytes,
+    rows,
+    options: { missing: command.missing, fileNamePattern: pattern },
+    meta: {
+      templateFileName: basename(command.template),
+      datasetFileName: basename(command.data),
+      generatedAt: null,
+    },
+    preflight: toReportPreflight(preflight),
+  });
+
+  await mkdir(command.out, { recursive: true });
+  for (const output of result.outputs) {
+    await writeFile(join(command.out, output.fileName), output.bytes);
+  }
+
+  let reportPath: string | null = null;
+  if (command.report !== null) {
+    reportPath = command.report || join(command.out, REPORT_FILE_NAME);
+    await mkdir(dirname(reportPath), { recursive: true });
+    await writeFile(reportPath, result.reportJson, 'utf8');
+  }
+
+  io.out(`Merged ${plural(result.outputs.length, 'row')} into ${command.out}.`);
+
+  const warnings = result.report.preflight.warnings;
+  if (warnings.length === 0) {
+    io.out('Preflight: ready.');
+  } else {
+    io.out(`Preflight: ${plural(warnings.length, 'warning')}.`);
+    for (const warning of warnings) {
+      io.out(`  - ${warning.title}: ${warning.detail}`);
+    }
+  }
+
+  const unresolved = result.report.summary.unresolvedPlaceholders;
+  if (unresolved.length > 0) {
+    io.out(`Unresolved placeholders: ${unresolved.join(', ')}`);
+  }
+  if (reportPath) io.out(`Report: ${reportPath}`);
+
+  if (command.strict && unresolved.length > 0) {
+    io.err(
+      `Strict mode: ${plural(unresolved.length, 'unresolved placeholder')}: ${unresolved.join(', ')}.`,
+    );
+    return 1;
+  }
+
+  return 0;
+}
+
+/** Run one CLI command and return the exit code. Writes text through `io`. */
+export async function runCli(argv: string[], io: CliIo): Promise<number> {
+  let command: CliCommand;
+  try {
+    command = parseCliArgs(argv);
+  } catch (error) {
+    if (error instanceof CliUsageError) {
+      io.err(error.message);
+      io.err('');
+      io.err(USAGE);
+      return 1;
+    }
+    io.err(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
+
+  if (command.kind === 'help') {
+    io.out(USAGE);
+    return 0;
+  }
+
+  try {
+    return await runMerge(command, io);
+  } catch (error) {
+    if (error instanceof AppError) {
+      io.err(toUserMessage(error));
+    } else if (error instanceof CliInputError || error instanceof CliUsageError) {
+      io.err(error.message);
+    } else {
+      io.err(error instanceof Error ? error.message : String(error));
+    }
+    return 1;
+  }
+}
