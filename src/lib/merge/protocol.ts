@@ -9,7 +9,11 @@ export type MergeWorkerRequest =
       id: number;
       template: Uint8Array;
       rows: MergeRow[];
-      options: { missing: MissingBehaviour; fileNamePattern: string };
+      options: {
+        missing: MissingBehaviour;
+        fileNamePattern: string;
+        columnMap?: Record<string, string | null>;
+      };
       meta: { templateFileName: string; datasetFileName: string; generatedAt: string | null };
       preflight?: MergeReportPreflight | null;
     }

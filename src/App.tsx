@@ -953,6 +953,11 @@ export default function App({
       {
         missing: 'keep',
         fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
+        columnMap: Object.fromEntries(
+          (preflight?.mapping ?? [])
+            .filter((entry) => entry.column)
+            .map((entry) => [entry.placeholder, entry.column as string]),
+        ),
       },
       {
         templateFileName: template.originalName,
@@ -2153,6 +2158,12 @@ export default function App({
                   <div className="stat">
                     <p className="stat-value">{issueDocs}</p>
                     <p className="stat-label">With issues</p>
+                  </div>
+                  <div className="stat">
+                    <p className="stat-value">
+                      {mergeReport ? mergeReport.summary.valuesChecked : '—'}
+                    </p>
+                    <p className="stat-label">Values checked</p>
                   </div>
                   <div className="stat">
                     <p className="stat-value">{formatBytes(totalBytes)}</p>

@@ -1,16 +1,8 @@
 import { AppError } from '../errors';
 import { findPlaceholders } from './placeholders';
-import {
-  parseRuns,
-  rewritePart,
-  sanitizeValue,
-  type Replacement,
-} from './text';
+import { parseRuns, rewritePart, sanitizeValue, type Replacement } from './text';
 
-export type MergeIssueCode =
-  | 'UNRESOLVED_PLACEHOLDER'
-  | 'SPLIT_RUN_REPAIRED'
-  | 'INVALID_XML_CHAR';
+export type MergeIssueCode = 'UNRESOLVED_PLACEHOLDER' | 'SPLIT_RUN_REPAIRED' | 'INVALID_XML_CHAR';
 
 export type MergeIssue = {
   code: MergeIssueCode;
@@ -25,18 +17,31 @@ export type MergePartOptions = {
   missing: MissingBehaviour;
 };
 
+/** One placeholder that received a value from the row. */
+export type MergedValue = {
+  placeholder: string;
+  /** The key in the values row that gave the value. Null for a blank fallback. */
+  column: string | null;
+};
+
 export type MergePartResult = {
   xml: string;
   issues: MergeIssue[];
+  values: MergedValue[];
 };
 
-/** Case-insensitive lookup with a trimmed key. */
-function lookupValue(values: Record<string, string>, name: string): string | undefined {
-  if (Object.prototype.hasOwnProperty.call(values, name)) return values[name];
+/** Case-insensitive lookup with a trimmed key. Returns the key that matched. */
+function lookupValue(
+  values: Record<string, string>,
+  name: string,
+): { value: string; column: string } | undefined {
+  if (Object.prototype.hasOwnProperty.call(values, name)) {
+    return { value: values[name] ?? '', column: name };
+  }
 
   const wanted = name.trim().toLowerCase();
   for (const key of Object.keys(values)) {
-    if (key.trim().toLowerCase() === wanted) return values[key];
+    if (key.trim().toLowerCase() === wanted) return { value: values[key] ?? '', column: key };
   }
   return undefined;
 }
@@ -52,13 +57,14 @@ export function mergePartXml(
   part = 'word/document.xml',
 ): MergePartResult {
   const { nodes, projection } = parseRuns(xml);
-  if (nodes.length === 0) return { xml, issues: [] };
+  if (nodes.length === 0) return { xml, issues: [], values: [] };
 
   const matches = findPlaceholders(projection, nodes);
-  if (matches.length === 0) return { xml, issues: [] };
+  if (matches.length === 0) return { xml, issues: [], values: [] };
 
   const replacements: Replacement[] = [];
   const issues: MergeIssue[] = [];
+  const mergedValues: MergedValue[] = [];
   const reported = new Set<string>();
 
   for (const match of matches) {
@@ -82,7 +88,8 @@ export function mergePartXml(
       if (options.missing === 'keep') continue;
     }
 
-    const value = rawValue ?? '';
+    const value = rawValue?.value ?? '';
+    mergedValues.push({ placeholder: match.name, column: rawValue?.column ?? null });
     const clean = sanitizeValue(value);
 
     if (clean.removed > 0 && !reported.has(`invalid:${match.name.toLowerCase()}`)) {
@@ -103,5 +110,9 @@ export function mergePartXml(
     replacements.push({ start: match.start, end: match.end, value: clean.text });
   }
 
-  return { xml: rewritePart(xml, nodes, projection, replacements), issues };
+  return {
+    xml: rewritePart(xml, nodes, projection, replacements),
+    issues,
+    values: mergedValues,
+  };
 }

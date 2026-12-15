@@ -71,7 +71,15 @@ async function runMerge(
   const result = await runMergeJob({
     template: templateBytes,
     rows,
-    options: { missing: command.missing, fileNamePattern: pattern },
+    options: {
+      missing: command.missing,
+      fileNamePattern: pattern,
+      columnMap: Object.fromEntries(
+        preflight.mapping
+          .filter((entry) => entry.column)
+          .map((entry) => [entry.placeholder, entry.column as string]),
+      ),
+    },
     meta: {
       templateFileName: basename(command.template),
       datasetFileName: basename(command.data),

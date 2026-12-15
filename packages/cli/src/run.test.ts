@@ -100,7 +100,18 @@ describe('legalmerge CLI', () => {
     expect(report.summary.status).toBe('ok');
     expect(report.summary.documentCount).toBe(3);
     expect(report.summary.unresolvedPlaceholders).toEqual([]);
+    expect(report.summary.valuesChecked).toBe(9);
     expect(report.outputs).toHaveLength(3);
+    expect(report.outputs[0].trace).toEqual([
+      { row: 1, column: 'Client Name', placeholder: 'ClientName' },
+      { row: 1, column: 'Matter', placeholder: 'Matter' },
+      { row: 1, column: 'Reference', placeholder: 'Reference' },
+    ]);
+    expect(report.outputs[2].trace[0]).toEqual({
+      row: 3,
+      column: 'Client Name',
+      placeholder: 'ClientName',
+    });
     expect(report.preflight).toEqual({ status: 'ok', warnings: [] });
   });
 
@@ -203,6 +214,7 @@ describe('legalmerge CLI', () => {
       ].join('\n') + '\n',
     );
     const outDir = join(dir, 'out-map');
+    const mappedReportPath = join(dir, 'mapped-report.json');
 
     const mapped = await run([
       'merge',
@@ -220,9 +232,17 @@ describe('legalmerge CLI', () => {
       'Matter=Subject',
       '--map',
       'Reference=Ref',
+      '--report',
+      mappedReportPath,
     ]);
     expect(mapped.code).toBe(0);
     expect(mapped.out).toContain('Preflight: ready.');
+    const mappedReport = JSON.parse(await readFile(mappedReportPath, 'utf8'));
+    expect(mappedReport.outputs[0].trace).toEqual([
+      { row: 1, column: 'Name', placeholder: 'ClientName' },
+      { row: 1, column: 'Subject', placeholder: 'Matter' },
+      { row: 1, column: 'Ref', placeholder: 'Reference' },
+    ]);
     const text = await bodyText(join(outDir, 'Priya Shah_1.docx'));
     expect(text).toContain('Dear Priya Shah,');
     expect(text).toContain('Lease renewal');

@@ -40,6 +40,10 @@ npm run test:e2e
 npm audit --omit=dev --audit-level=high
 ```
 
+`outputs[].trace` is the source trace for each document. It names the row, column and placeholder
+that fed each value, and `summary.valuesChecked` counts those entries. The results view shows the
+same count. `legalmerge verify` checks the trace because it is covered by the report digest.
+
 `npm run evals` runs coverage, performance, the bundle check and the CLI fixture check in one
 command. Run `npm run build` before it.
 
@@ -210,40 +214,50 @@ the browser download and the CLI.
     "documentCount": 4,
     "documentsWithIssues": 0,
     "unresolvedPlaceholders": [],
-    "issueCounts": {}
+    "issueCounts": {},
+    "valuesChecked": 20
   },
   "outputs": [
     {
       "fileName": "Priya Shah_1.docx",
       "bytes": 1070,
       "sha256": "25609e...",
-      "issues": []
+      "issues": [],
+      "trace": [
+        { "row": 1, "column": "ClientName", "placeholder": "ClientName" },
+        { "row": 1, "column": "Matter", "placeholder": "Matter" },
+        { "row": 1, "column": "Reference", "placeholder": "Reference" },
+        { "row": 1, "column": "Date", "placeholder": "Date" },
+        { "row": 1, "column": "Amount", "placeholder": "Amount" }
+      ]
     }
   ],
   "digest": "4c1d..."
 }
 ```
 
-| Field                                  | Meaning                                                                                                                                                                                                                                                                       |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reportVersion`                        | Format version. It is `1`.                                                                                                                                                                                                                                                    |
-| `appVersion`                           | App version that made the report. It comes from `package.json` through `__APP_VERSION__` and matches the footer.                                                                                                                                                              |
-| `algorithmVersion`                     | Merge rule version. It goes up when merge behaviour changes, so old reports stay readable.                                                                                                                                                                                    |
-| `generatedAt`                          | ISO timestamp from the web app. `null` from the CLI, so runs are comparable.                                                                                                                                                                                                  |
-| `template`                             | File name, byte size, and SHA-256 of the exact template bytes.                                                                                                                                                                                                                |
-| `dataset.fileName`, `dataset.rowCount` | The data file name and the number of rows merged.                                                                                                                                                                                                                             |
-| `dataset.sha256`                       | Hash of the merged rows as canonical JSON: sorted keys, missing values as `""`. The column order in the file does not change this hash. It is not the hash of the raw file.                                                                                                   |
-| `options`                              | `missing` mode and the resolved file name pattern.                                                                                                                                                                                                                            |
-| `preflight`                            | `status` (`ok`, `warn`, `block`) and `warnings`. Each warning has `id`, `title`, `detail`, and optional `names`. Warning ids: `parts`, `rows`, `placeholders`, `unmatched`, `empty`, `extra`, `names`. Only warnings are stored; this is the check that ran before the merge. |
-| `summary.status`                       | `ok` when no document has an issue, `issues` otherwise.                                                                                                                                                                                                                       |
-| `summary.documentCount`                | Number of output documents.                                                                                                                                                                                                                                                   |
-| `summary.documentsWithIssues`          | Number of documents with at least one issue.                                                                                                                                                                                                                                  |
-| `summary.unresolvedPlaceholders`       | Sorted unique placeholder names left as `{{Name}}` because the data has no matching column.                                                                                                                                                                                   |
-| `summary.issueCounts`                  | Count of each issue code across all documents.                                                                                                                                                                                                                                |
-| `outputs[]`                            | One entry per row, in row order: `fileName`, `bytes`, `sha256`, and `issues`.                                                                                                                                                                                                 |
-| `outputs[].issues[]`                   | `code`, `part` (for example `word/document.xml`), optional `placeholder`, optional `detail`.                                                                                                                                                                                  |
-| `digest`                               | SHA-256 over the report as sorted-key JSON with no whitespace, without `digest` or `signature` fields. Any change to a field changes the digest. Check it with `legalmerge verify`.                                                                                           |
-| `signature`                            | Optional. Not written today. If present, it is left out of the digest input.                                                                                                                                                                                                  |
+| Field                                  | Meaning                                                                                                                                                                                                                                                                                                              |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reportVersion`                        | Format version. It is `1`.                                                                                                                                                                                                                                                                                           |
+| `appVersion`                           | App version that made the report. It comes from `package.json` through `__APP_VERSION__` and matches the footer.                                                                                                                                                                                                     |
+| `algorithmVersion`                     | Merge rule version. It goes up when merge behaviour changes, so old reports stay readable.                                                                                                                                                                                                                           |
+| `generatedAt`                          | ISO timestamp from the web app. `null` from the CLI, so runs are comparable.                                                                                                                                                                                                                                         |
+| `template`                             | File name, byte size, and SHA-256 of the exact template bytes.                                                                                                                                                                                                                                                       |
+| `dataset.fileName`, `dataset.rowCount` | The data file name and the number of rows merged.                                                                                                                                                                                                                                                                    |
+| `dataset.sha256`                       | Hash of the merged rows as canonical JSON: sorted keys, missing values as `""`. The column order in the file does not change this hash. It is not the hash of the raw file.                                                                                                                                          |
+| `options`                              | `missing` mode and the resolved file name pattern.                                                                                                                                                                                                                                                                   |
+| `preflight`                            | `status` (`ok`, `warn`, `block`) and `warnings`. Each warning has `id`, `title`, `detail`, and optional `names`. Warning ids: `parts`, `rows`, `placeholders`, `unmatched`, `empty`, `extra`, `names`. Only warnings are stored; this is the check that ran before the merge.                                        |
+| `summary.status`                       | `ok` when no document has an issue, `issues` otherwise.                                                                                                                                                                                                                                                              |
+| `summary.documentCount`                | Number of output documents.                                                                                                                                                                                                                                                                                          |
+| `summary.documentsWithIssues`          | Number of documents with at least one issue.                                                                                                                                                                                                                                                                         |
+| `summary.unresolvedPlaceholders`       | Sorted unique placeholder names left as `{{Name}}` because the data has no matching column.                                                                                                                                                                                                                          |
+| `summary.issueCounts`                  | Count of each issue code across all documents.                                                                                                                                                                                                                                                                       |
+| `summary.valuesChecked`                | Sum of `outputs[].trace` lengths: the number of placeholder values checked for the batch. A kept unresolved placeholder is not counted.                                                                                                                                                                              |
+| `outputs[]`                            | One entry per row, in row order: `fileName`, `bytes`, `sha256`, `issues`, and `trace`.                                                                                                                                                                                                                               |
+| `outputs[].issues[]`                   | `code`, `part` (for example `word/document.xml`), optional `placeholder`, optional `detail`.                                                                                                                                                                                                                         |
+| `outputs[].trace[]`                    | One entry for each placeholder in the document that got a value: `row` (1-based data row), `column` (source data column after mapping, or `null` for a blank fallback), and `placeholder` (name as written in the template). A placeholder that appears more than once is listed once. The trace holds no cell text. |
+| `digest`                               | SHA-256 over the report as sorted-key JSON with no whitespace, without `digest` or `signature` fields. Any change to a field changes the digest. Check it with `legalmerge verify`.                                                                                                                                  |
+| `signature`                            | Optional. Not written today. If present, it is left out of the digest input.                                                                                                                                                                                                                                         |
 
 Issue codes:
 

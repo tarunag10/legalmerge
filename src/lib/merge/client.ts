@@ -1,10 +1,5 @@
 import { AppError } from '../errors';
-import {
-  MergeCancelled,
-  type MergeOptions,
-  type MergeProgress,
-  type MergeRow,
-} from './engine';
+import { MergeCancelled, type MergeOptions, type MergeProgress, type MergeRow } from './engine';
 import { runMergeJob, type MergeJobMeta, type MergeJobResult } from './job';
 import type { MergeWorkerRequest, MergeWorkerResponse } from './protocol';
 import type { MergeReportPreflight } from './report';
@@ -77,12 +72,20 @@ export function startMerge(
       const message = event.data;
 
       if (message.type === 'progress') {
-        hooks.onProgress?.({ done: message.done, total: message.total, fileName: message.fileName });
+        hooks.onProgress?.({
+          done: message.done,
+          total: message.total,
+          fileName: message.fileName,
+        });
         return;
       }
       if (message.type === 'done') {
         terminate?.();
-        resolve({ outputs: message.outputs, report: message.report, reportJson: message.reportJson });
+        resolve({
+          outputs: message.outputs,
+          report: message.report,
+          reportJson: message.reportJson,
+        });
         return;
       }
       if (message.type === 'cancelled') {
@@ -111,6 +114,7 @@ export function startMerge(
       options: {
         missing: options.missing ?? 'keep',
         fileNamePattern: options.fileNamePattern ?? 'Document_{{Index}}',
+        columnMap: options.columnMap,
       },
       meta: {
         templateFileName: meta.templateFileName ?? '',

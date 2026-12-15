@@ -12,6 +12,17 @@ export type MergeOptions = {
   missing?: MissingBehaviour;
   /** File name pattern, for example `{{ClientName}}_{{Index}}`. */
   fileNamePattern?: string;
+  /** Original data column for each placeholder, after manual mapping. */
+  columnMap?: Record<string, string | null>;
+};
+
+/** Where one merged value came from. Holds no cell text. */
+export type MergeTraceEntry = {
+  /** 1-based data row number. */
+  row: number;
+  /** Data column that gave the value. Null when a blank fallback was used. */
+  column: string | null;
+  placeholder: string;
 };
 
 export type MergeOutput = {
@@ -20,6 +31,8 @@ export type MergeOutput = {
   /** Readable text of the merged body, for a preview. */
   text: string;
   issues: MergeIssue[];
+  /** One entry for each placeholder that got a value, in template order. */
+  trace: MergeTraceEntry[];
 };
 
 export type MergeProgress = {
@@ -47,6 +60,23 @@ export class MergeCancelled extends Error {
 }
 
 export const DEFAULT_FILE_NAME_PATTERN = 'Document_{{Index}}';
+
+/** Use the mapped data column when the preflight knows it, else the row key. */
+function sourceColumn(
+  columnMap: Record<string, string | null> | undefined,
+  placeholder: string,
+  rowColumn: string | null,
+): string | null {
+  if (!columnMap) return rowColumn;
+  if (Object.prototype.hasOwnProperty.call(columnMap, placeholder)) {
+    return columnMap[placeholder] ?? rowColumn;
+  }
+  const wanted = placeholder.toLowerCase();
+  for (const key of Object.keys(columnMap)) {
+    if (key.toLowerCase() === wanted) return columnMap[key] ?? rowColumn;
+  }
+  return rowColumn;
+}
 
 /**
  * Merge every row into its own .docx. The template package is read once; each
@@ -76,18 +106,30 @@ export async function mergeRows(
     const row = rows[index] ?? {};
     const patched = new Map<string, string>();
     const issues: MergeIssue[] = [];
+    const trace: MergeTraceEntry[] = [];
+    const traced = new Set<string>();
 
     for (const part of parts) {
       const xml = sourceXml.get(part) ?? '';
       const result = mergePartXml(xml, row, { missing }, part);
       patched.set(part, result.xml);
       issues.push(...result.issues);
+      for (const value of result.values) {
+        const key = value.placeholder.toLowerCase();
+        if (traced.has(key)) continue;
+        traced.add(key);
+        trace.push({
+          row: index + 1,
+          column: sourceColumn(options.columnMap, value.placeholder, value.column),
+          placeholder: value.placeholder,
+        });
+      }
     }
 
     const bytes = await buildDocx(pkg, patched);
     const fileName = uniqueFileName(expandFileName(pattern, row, index + 1), taken);
     const text = extractText(patched.get(BODY_PART) ?? '');
-    outputs.push({ fileName, bytes, text, issues });
+    outputs.push({ fileName, bytes, text, issues, trace });
     hooks.onProgress?.({ done: outputs.length, total: rows.length, fileName });
   }
 

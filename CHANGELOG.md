@@ -14,6 +14,9 @@ The project follows [Semantic Versioning](https://semver.org/).
 - `legalmerge verify --report <file.json> --zip <file.zip>` checks the report digest and every
   document size and SHA-256 hash in the ZIP. It exits 1 on a mismatch, a missing file, an extra
   file, an invalid report or an unsafe ZIP.
+- Source trace for each output in `merge-report.json`: `outputs[].trace` lists the row, source
+  column and placeholder for each value, without cell text. `summary.valuesChecked` counts the
+  traced values. The results view shows the same count.
 
 ## [0.1.0] - 2026-12-15
 

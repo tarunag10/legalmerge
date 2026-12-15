@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { MergeCancelled } from './engine';
 import { startMerge } from './client';
 import { runMergeJob } from './job';
-import { buildDocx, docXml, headerXml, para, partPlainText, run } from '../docx/__fixtures__/docxBuilder';
+import {
+  buildDocx,
+  docXml,
+  headerXml,
+  para,
+  partPlainText,
+  run,
+} from '../docx/__fixtures__/docxBuilder';
 
 const META = {
   templateFileName: 'letter.docx',
@@ -54,6 +61,17 @@ describe('runMergeJob', () => {
     expect(result.report.outputs[2]?.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(result.report.outputs[2]?.sha256).toBe(result.report.outputs[2]?.sha256);
     expect(result.report.generatedAt).toBe(META.generatedAt);
+    expect(result.report.outputs[0]?.trace).toEqual([
+      { row: 1, column: 'Name', placeholder: 'Name' },
+      { row: 1, column: 'Case', placeholder: 'Case' },
+    ]);
+    expect(result.report.outputs[1]?.trace[0]).toEqual({
+      row: 2,
+      column: 'Name',
+      placeholder: 'Name',
+    });
+    expect(result.report.summary.valuesChecked).toBe(6);
+    expect(JSON.parse(result.reportJson).summary.valuesChecked).toBe(6);
   });
 
   it('reports the same hashes for the same run', async () => {
@@ -76,11 +94,61 @@ describe('runMergeJob', () => {
     expect(result.report.summary.unresolvedPlaceholders).toEqual(['Case']);
   });
 
+  it('records the mapped column and counts every traced value', async () => {
+    const result = await runMergeJob({
+      template: await buildDocx({
+        'word/document.xml': docXml(para(run('Dear {{ClientName}}, ref {{Reference}}'))),
+      }),
+      rows: [
+        { Name: 'Ada', ClientName: 'Ada', Reference: 'A-1' },
+        { Name: 'Bob', ClientName: 'Bob', Reference: 'B-2' },
+      ],
+      options: {
+        fileNamePattern: '{{ClientName}}',
+        columnMap: { ClientName: 'Name', Reference: 'Reference' },
+      },
+      meta: META,
+    });
+
+    expect(result.report.outputs[0]?.trace).toEqual([
+      { row: 1, column: 'Name', placeholder: 'ClientName' },
+      { row: 1, column: 'Reference', placeholder: 'Reference' },
+    ]);
+    expect(result.report.summary.valuesChecked).toBe(4);
+  });
+
+  it('counts a blank fallback and does not count a kept placeholder', async () => {
+    const blank = await runMergeJob({
+      template: await buildDocx({ 'word/document.xml': docXml(para(run('A{{Ghost}}B'))) }),
+      rows: [{}],
+      options: { missing: 'blank' },
+      meta: META,
+    });
+    expect(blank.report.outputs[0]?.trace).toEqual([
+      { row: 1, column: null, placeholder: 'Ghost' },
+    ]);
+    expect(blank.report.summary.valuesChecked).toBe(1);
+
+    const kept = await runMergeJob({
+      template: await buildDocx({ 'word/document.xml': docXml(para(run('{{Ghost}}'))) }),
+      rows: [{}],
+      meta: META,
+    });
+    expect(kept.report.outputs[0]?.trace).toEqual([]);
+    expect(kept.report.summary.valuesChecked).toBe(0);
+    expect(kept.report.summary.unresolvedPlaceholders).toEqual(['Ghost']);
+  });
+
   it('writes the preflight warnings into the report', async () => {
     const preflight = {
       status: 'warn' as const,
       warnings: [
-        { id: 'unmatched', title: '1 without a column', detail: 'These stay as they are.', names: ['Case'] },
+        {
+          id: 'unmatched',
+          title: '1 without a column',
+          detail: 'These stay as they are.',
+          names: ['Case'],
+        },
       ],
     };
 
@@ -130,13 +198,9 @@ describe('runMergeJob', () => {
 describe('startMerge', () => {
   it('merges through the fallback when no Worker exists', async () => {
     const progress: number[] = [];
-    const run = startMerge(
-      await template(),
-      ROWS,
-      { fileNamePattern: '{{Name}}' },
-      META,
-      { onProgress: (event) => progress.push(event.done) },
-    );
+    const run = startMerge(await template(), ROWS, { fileNamePattern: '{{Name}}' }, META, {
+      onProgress: (event) => progress.push(event.done),
+    });
 
     const result = await run.promise;
     expect(result.outputs).toHaveLength(3);
@@ -150,7 +214,10 @@ describe('startMerge', () => {
       { fileNamePattern: '{{Name}}' },
       META,
       {},
-      { status: 'warn', warnings: [{ id: 'empty', title: '1 with empty values', detail: 'Some rows are empty.' }] },
+      {
+        status: 'warn',
+        warnings: [{ id: 'empty', title: '1 with empty values', detail: 'Some rows are empty.' }],
+      },
     );
 
     const result = await run.promise;

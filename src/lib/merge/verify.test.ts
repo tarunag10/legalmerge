@@ -14,6 +14,7 @@ async function makeReport(files: Record<string, string>) {
       bytes: content.length,
       sha256: await sha256Hex(content),
       issues: [],
+      trace: [{ row: outputs.length + 1, column: 'Name', placeholder: 'Name' }],
     });
   }
   return buildMergeReport({

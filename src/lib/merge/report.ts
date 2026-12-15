@@ -1,6 +1,6 @@
 import { AppError } from '../errors';
 import type { MergeIssue, MergeIssueCode, MissingBehaviour } from '../docx/merge';
-import type { MergeRow } from './engine';
+import type { MergeRow, MergeTraceEntry } from './engine';
 import { APP_VERSION } from '../version';
 
 /** Shown in the UI footer and in every report. Comes from package.json. */
@@ -14,6 +14,8 @@ export type MergeReportOutput = {
   bytes: number;
   sha256: string;
   issues: MergeIssue[];
+  /** One entry for each placeholder value checked for this document. */
+  trace: MergeTraceEntry[];
 };
 
 export type MergeReportPreflightWarning = {
@@ -49,6 +51,8 @@ export type MergeReport = {
     documentsWithIssues: number;
     unresolvedPlaceholders: string[];
     issueCounts: Partial<Record<MergeIssueCode, number>>;
+    /** Sum of trace entries over all outputs. */
+    valuesChecked: number;
   };
   outputs: MergeReportOutput[];
   /** Optional future signature over the digest. Never part of the digest input. */
@@ -130,8 +134,10 @@ export async function buildMergeReport(input: MergeReportInput): Promise<MergeRe
   const issueCounts: Partial<Record<MergeIssueCode, number>> = {};
   const unresolved = new Set<string>();
   let documentsWithIssues = 0;
+  let valuesChecked = 0;
 
   for (const output of input.outputs) {
+    valuesChecked += output.trace.length;
     if (output.issues.length === 0) continue;
     documentsWithIssues += 1;
     for (const issue of output.issues) {
@@ -157,6 +163,7 @@ export async function buildMergeReport(input: MergeReportInput): Promise<MergeRe
       documentsWithIssues,
       unresolvedPlaceholders: [...unresolved].sort((a, b) => a.localeCompare(b)),
       issueCounts,
+      valuesChecked,
     },
     outputs: input.outputs,
   };

@@ -70,8 +70,8 @@ describe('buildMergeReport', () => {
     const report = await buildMergeReport({
       ...base,
       outputs: [
-        { fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] },
-        { fileName: 'Bob.docx', bytes: 11, sha256: 'd'.repeat(64), issues: [] },
+        { fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [], trace: [] },
+        { fileName: 'Bob.docx', bytes: 11, sha256: 'd'.repeat(64), issues: [], trace: [] },
       ],
     });
 
@@ -87,7 +87,7 @@ describe('buildMergeReport', () => {
   it('records the preflight warnings in the report', async () => {
     const report = await buildMergeReport({
       ...base,
-      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [], trace: [] }],
       preflight: {
         status: 'warn',
         warnings: [
@@ -114,13 +114,20 @@ describe('buildMergeReport', () => {
     const report = await buildMergeReport({
       ...base,
       outputs: [
-        { fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: unresolved },
-        { fileName: 'Bob.docx', bytes: 11, sha256: 'd'.repeat(64), issues: [] },
+        {
+          fileName: 'Ada.docx',
+          bytes: 10,
+          sha256: 'c'.repeat(64),
+          issues: unresolved,
+          trace: [],
+        },
+        { fileName: 'Bob.docx', bytes: 11, sha256: 'd'.repeat(64), issues: [], trace: [] },
         {
           fileName: 'Cy.docx',
           bytes: 12,
           sha256: 'e'.repeat(64),
           issues: mergePartXml(docXml(para(run('{{Ghost}}'))), {}, { missing: 'keep' }).issues,
+          trace: [],
         },
       ],
     });
@@ -134,7 +141,7 @@ describe('buildMergeReport', () => {
   it('serialises to stable JSON with a final newline', async () => {
     const report = await buildMergeReport({
       ...base,
-      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [], trace: [] }],
     });
 
     const json = serializeMergeReport(report);
@@ -146,7 +153,7 @@ describe('buildMergeReport', () => {
   it('adds a digest over the canonical report without the digest field', async () => {
     const report = await buildMergeReport({
       ...base,
-      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [], trace: [] }],
     });
 
     expect(report.digest).toMatch(/^[0-9a-f]{64}$/);
@@ -159,19 +166,50 @@ describe('buildMergeReport', () => {
   it('changes the digest when any field changes', async () => {
     const first = await buildMergeReport({
       ...base,
-      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [], trace: [] }],
     });
     const second = await buildMergeReport({
       ...base,
-      outputs: [{ fileName: 'Ada.docx', bytes: 11, sha256: 'c'.repeat(64), issues: [] }],
+      outputs: [{ fileName: 'Ada.docx', bytes: 11, sha256: 'c'.repeat(64), issues: [], trace: [] }],
     });
     expect(first.digest).not.toBe(second.digest);
+  });
+
+  it('keeps the source trace and counts the values checked', async () => {
+    const trace = [
+      { row: 1, column: 'Name', placeholder: 'Name' },
+      { row: 1, column: 'Case', placeholder: 'Case' },
+    ];
+    const report = await buildMergeReport({
+      ...base,
+      outputs: [
+        { fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [], trace },
+        {
+          fileName: 'Bob.docx',
+          bytes: 11,
+          sha256: 'd'.repeat(64),
+          issues: [],
+          trace: [trace[0]!],
+        },
+      ],
+    });
+
+    expect(report.summary.valuesChecked).toBe(3);
+    expect(report.outputs[0]?.trace).toEqual(trace);
+    expect(JSON.parse(serializeMergeReport(report)).summary.valuesChecked).toBe(3);
+
+    const other = await buildMergeReport({
+      ...base,
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [], trace: [] }],
+    });
+    expect(other.summary.valuesChecked).toBe(0);
+    expect(other.digest).not.toBe(report.digest);
   });
 
   it('does not depend on key order or a signature field', async () => {
     const report = await buildMergeReport({
       ...base,
-      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [], trace: [] }],
     });
     const { digest, ...body } = report;
     const reordered = Object.fromEntries(Object.entries(body).reverse());

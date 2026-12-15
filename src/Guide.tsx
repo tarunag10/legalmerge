@@ -490,8 +490,9 @@ export default function Guide({
                   <p className="check-title">Merge report (.json)</p>
                   <p className="check-detail" style={{ marginTop: 2 }}>
                     Holds the settings, the file hashes, a digest over the report, the preflight
-                    warnings and every issue. Use the CLI command <code>legalmerge verify</code> to
-                    check a ZIP against it.
+                    warnings, every issue and the source trace (row, column and placeholder) for
+                    each value. Use the CLI command <code>legalmerge verify</code> to check a ZIP
+                    against it.
                   </p>
                 </div>
               </div>
@@ -504,7 +505,8 @@ export default function Guide({
               </p>
               <p>
                 A document with a problem gets an amber label, for example a placeholder with no
-                column. The same details are in the merge report.
+                column. The same details are in the merge report. The summary shows how many values
+                were checked.
               </p>
             </section>
 

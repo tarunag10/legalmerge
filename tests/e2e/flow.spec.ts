@@ -17,8 +17,13 @@ type Report = {
     documentsWithIssues: number;
     unresolvedPlaceholders: string[];
     issueCounts: Record<string, number>;
+    valuesChecked: number;
   };
-  outputs: { fileName: string; issues: unknown[] }[];
+  outputs: {
+    fileName: string;
+    issues: unknown[];
+    trace: { row: number; column: string | null; placeholder: string }[];
+  }[];
 };
 
 test('happy path: upload, merge four rows, download ZIP and report', async ({ page }) => {
@@ -32,6 +37,8 @@ test('happy path: upload, merge four rows, download ZIP and report', async ({ pa
 
   await expect(page.getByRole('heading', { name: 'Your documents', level: 1 })).toBeVisible();
   await expect(page.getByText('4 documents ready · no issues found')).toBeVisible();
+  const valuesCheckedStat = page.locator('.stat', { hasText: 'Values checked' });
+  await expect(valuesCheckedStat.locator('.stat-value')).toHaveText('20');
   // The default pattern uses {{Name}}, so files fall back to Document_N when there is no Name column.
   await expect(page.getByText('Document_1.docx')).toBeVisible();
   await expect(page.getByText('Document_4.docx')).toBeVisible();
@@ -57,6 +64,14 @@ test('happy path: upload, merge four rows, download ZIP and report', async ({ pa
   expect(report.summary.documentCount).toBe(4);
   expect(report.summary.documentsWithIssues).toBe(0);
   expect(report.summary.unresolvedPlaceholders).toEqual([]);
+  expect(report.summary.valuesChecked).toBe(20);
+  expect(report.outputs[0]?.trace).toEqual([
+    { row: 1, column: 'ClientName', placeholder: 'ClientName' },
+    { row: 1, column: 'Matter', placeholder: 'Matter' },
+    { row: 1, column: 'Reference', placeholder: 'Reference' },
+    { row: 1, column: 'Date', placeholder: 'Date' },
+    { row: 1, column: 'Amount', placeholder: 'Amount' },
+  ]);
   expect(report.outputs.map((output) => output.fileName)).toEqual([
     'Document_1.docx',
     'Document_2.docx',

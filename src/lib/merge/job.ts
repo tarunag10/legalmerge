@@ -24,7 +24,11 @@ export type MergeJobMeta = {
 export type MergeJobInput = {
   template: Uint8Array;
   rows: MergeRow[];
-  options?: { missing?: MissingBehaviour; fileNamePattern?: string };
+  options?: {
+    missing?: MissingBehaviour;
+    fileNamePattern?: string;
+    columnMap?: Record<string, string | null>;
+  };
   meta?: MergeJobMeta;
   /** The check that ran before the merge. Its warnings go in the report. */
   preflight?: MergeReportPreflight;
@@ -54,7 +58,7 @@ export async function runMergeJob(input: MergeJobInput): Promise<MergeJobResult>
   const outputs = await mergeRows(
     input.template,
     input.rows,
-    { missing, fileNamePattern: pattern },
+    { missing, fileNamePattern: pattern, columnMap: input.options?.columnMap },
     { onProgress: input.onProgress, isCancelled: input.isCancelled },
   );
 
@@ -65,6 +69,7 @@ export async function runMergeJob(input: MergeJobInput): Promise<MergeJobResult>
       bytes: output.bytes.length,
       sha256: await sha256Hex(output.bytes),
       issues: output.issues,
+      trace: output.trace,
     });
   }
 

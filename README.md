@@ -61,6 +61,8 @@ data" and a session-only switch that skips writes, and a saved template can be e
 its original file. Before a merge, a preflight check lists the template parts, matched and unmatched
 placeholders, empty values and repeated file names. Green is fine, amber asks first and red blocks.
 The result list has a search box, the merged text of each document and the issues for each row.
+The report records a source trace for each document (row, column and placeholder for each value)
+and the results show how many values were checked.
 
 ## Privacy and security
 
