@@ -1,6 +1,9 @@
 node_modules
 dist
 packages/cli/dist
+coverage
+playwright-report
+test-results
 .DS_Store
 *.local
 set up configuration for screenshots/

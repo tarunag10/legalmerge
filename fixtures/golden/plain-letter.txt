@@ -1,0 +1,35 @@
+--- 01 Priya Shah_1.docx ---
+Dear Priya Shah,
+Matter: Sale & purchase of 12 Oak Lane, Flat 2
+Reference: PS-2026-014
+Date: 2026-03-01
+Amount: $5,000.00
+Yours sincerely,
+[Solicitor name]
+
+--- 02 Zoë Martin_2.docx ---
+Dear Zoë Martin,
+Matter: Lease renewal <draft> "v2"
+Reference: ZM-2026-002
+Date: 2026-03-14
+Amount: $1,200.50
+Yours sincerely,
+[Solicitor name]
+
+--- 03 Daniel Okafor_3.docx ---
+Dear Daniel Okafor,
+Matter: Contract review
+Reference: DO-2026-007
+Date: 2026-04-01
+Amount: $3,000.00
+Yours sincerely,
+[Solicitor name]
+
+--- 04 Ana & Sons_4.docx ---
+Dear Ana & Sons,
+Matter: Trademark, opposition
+Reference: AS-2026-101
+Date: 2026-04-09
+Amount: $750.00
+Yours sincerely,
+[Solicitor name]

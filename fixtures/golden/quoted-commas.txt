@@ -1,0 +1,18 @@
+--- 01 Smith, Ada_1.docx ---
+Dear Smith, Ada,
+Matter: Sale, purchase & transfer
+Reference: "Quoted" ref, part 2
+Date: 2026-05-01
+Amount: $2,500.00
+Yours sincerely,
+[Solicitor name]
+
+--- 02 Okafor, Daniel_2.docx ---
+Dear Okafor, Daniel,
+Matter: Review
+two lines
+Reference: DO-2
+Date: 2026-05-02
+Amount: $300.00
+Yours sincerely,
+[Solicitor name]

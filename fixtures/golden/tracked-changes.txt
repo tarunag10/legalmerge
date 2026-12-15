@@ -1,0 +1,23 @@
+--- 01 Priya Shah_1.docx ---
+Dear Priya Shah,
+Draft {{RemovedField}}
+Matter: Sale & purchase of 12 Oak Lane, Flat 2
+Reference: PS-2026-014
+
+--- 02 Zoë Martin_2.docx ---
+Dear Zoë Martin,
+Draft {{RemovedField}}
+Matter: Lease renewal <draft> "v2"
+Reference: ZM-2026-002
+
+--- 03 Daniel Okafor_3.docx ---
+Dear Daniel Okafor,
+Draft {{RemovedField}}
+Matter: Contract review
+Reference: DO-2026-007
+
+--- 04 Ana & Sons_4.docx ---
+Dear Ana & Sons,
+Draft {{RemovedField}}
+Matter: Trademark, opposition
+Reference: AS-2026-101

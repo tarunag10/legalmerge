@@ -8,23 +8,41 @@ Stack: React 19, TypeScript, Vite 7, Tailwind CSS 4, JSZip. Static deploy on Ver
 
 ```bash
 npm ci
-npm run dev         # local dev server
-npm run build       # typecheck + production build
-npm run typecheck   # TypeScript check only
-npm run lint        # ESLint
-npm test            # unit tests (Vitest)
-npm run format      # Prettier
+npm run dev              # local dev server
+npm run build            # typecheck + production build + CLI build
+npm run typecheck        # TypeScript check only
+npm run lint             # ESLint
+npm test                 # unit tests (Vitest)
+npm run test:coverage    # unit tests with coverage thresholds
+npm run test:perf        # 500 rows x 60 kB template under 6 s
+npm run test:e2e         # Playwright flows and axe checks
+npm run check:bundle     # initial bundle under 300 kB gzip
+npm run eval:cli         # built CLI against the golden fixtures
+npm run evals            # coverage, perf, bundle and CLI checks
+npm run format           # Prettier
 ```
 
-CI runs the production dependency audit, typecheck, lint, tests and build on every push and pull
-request (`.github/workflows/ci.yml`).
+CI runs the production dependency audit, typecheck, lint, unit tests with coverage, the
+performance test, build, bundle budget check, CLI fixture eval, and Playwright tests (including
+axe) on every push and pull request (`.github/workflows/ci.yml`). Playwright needs Chromium once:
+`npx playwright install chromium`.
+
+## Fixtures and evals
+
+`fixtures/` holds a fixed corpus of Word templates (valid and invalid) and data files.
+`fixtures/golden/manifest.json` stores the SHA-256 hash of every fixture and every merged output,
+plus issue counts and text snapshots under `fixtures/golden/`. A unit test fails when a fixture
+hash, an output hash or a snapshot changes. Change the golden files only with
+`npm run golden:update` and review the diff. `npm run fixtures:build` rebuilds the corpus. See
+[docs/EVALS.md](docs/EVALS.md) for the CLI, the merge report fields, how to diff two runs, and the
+compatibility matrix.
 
 Known state: the merge engine works for the document body, headers, footers and text boxes,
 including placeholders that Word splits across runs. The merge runs in a Web Worker with progress
 and a Cancel button. Each run also builds a `merge-report.json` with the SHA-256 hash of the
 template, the data, and every output, plus the issues found. Data files are read with Papa Parse
-(`.csv`, `.tsv`, `.txt`) and SheetJS (`.xlsx`), so quoted commas, a byte order mark, CRLF line
-endings and Excel shared strings all work. Saved templates and saved data files both live in
+(`.csv`, `.tsv`, `.txt`) and SheetJS (`.xlsx`), so quoted commas, a byte order mark, UTF-16 files,
+CRLF line endings and Excel shared strings and number formats all work. Saved templates and saved data files both live in
 IndexedDB, as real file content and as JSON, so a big file no longer hits the small `localStorage`
 quota. Saved files from older versions move over once on start. A failed save shows a message with
 the next step. Delete asks for a confirm and can be undone for 5 seconds, Settings has "Delete all

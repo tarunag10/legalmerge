@@ -6,7 +6,18 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 import prettier from 'eslint-config-prettier';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'shots', 'coverage', 'packages/cli/dist'] },
+  {
+    ignores: [
+      'dist',
+      'node_modules',
+      'shots',
+      'coverage',
+      'packages/cli/dist',
+      'fixtures',
+      'playwright-report',
+      'test-results',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -28,11 +39,23 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.test.ts', '**/*.test.tsx', 'packages/cli/**/*.ts', 'scripts/*.mjs'],
+    files: [
+      '**/*.test.ts',
+      '**/*.test.tsx',
+      'tests/**/*.ts',
+      'packages/cli/**/*.ts',
+      'scripts/*.mjs',
+    ],
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    files: ['*.config.js', '*.config.ts', 'vite.config.ts'],
+    files: [
+      '*.config.js',
+      '*.config.ts',
+      'vite.config.ts',
+      'vitest.config.ts',
+      'playwright.config.ts',
+    ],
     languageOptions: { globals: { ...globals.node } },
   },
   prettier,

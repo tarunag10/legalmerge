@@ -1,0 +1,27 @@
+--- 01 Priya Shah_1.docx ---
+Box: Priya Shah
+Case: PS-2026-014
+
+Body for Priya Shah on 2026-03-01.
+Amount: $5,000.00
+
+--- 02 Zoë Martin_2.docx ---
+Box: Zoë Martin
+Case: ZM-2026-002
+
+Body for Zoë Martin on 2026-03-14.
+Amount: $1,200.50
+
+--- 03 Daniel Okafor_3.docx ---
+Box: Daniel Okafor
+Case: DO-2026-007
+
+Body for Daniel Okafor on 2026-04-01.
+Amount: $3,000.00
+
+--- 04 Ana & Sons_4.docx ---
+Box: Ana & Sons
+Case: AS-2026-101
+
+Body for Ana & Sons on 2026-04-09.
+Amount: $750.00

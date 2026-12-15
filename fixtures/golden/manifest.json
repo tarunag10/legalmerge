@@ -1,0 +1,561 @@
+{
+  "version": 1,
+  "algorithmVersion": 1,
+  "generator": "npm run golden:update",
+  "fixtures": {
+    "templates/header-footer-case.docx": {
+      "sha256": "3ddfd200ee99420e1c2ac1ac6b094ea826ca3072432a0fa8a4980eb5e8f6d831",
+      "bytes": 1975
+    },
+    "templates/invalid/corrupt.docx": {
+      "sha256": "2903236941aa6407b3310ed97021debb187639a04423fb945ac36dcde3db25b6",
+      "bytes": 8
+    },
+    "templates/invalid/empty.docx": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "templates/invalid/renamed-doc.docx": {
+      "sha256": "a899fb4496afa7230c378d5be03cf3461990994993110fd2dad3257111081275",
+      "bytes": 512
+    },
+    "templates/invalid/zip-bomb.docx": {
+      "sha256": "b40380a62a79e5baf6054659f42ef6064602457a687b84a83c96a55ac31509ed",
+      "bytes": 2401384
+    },
+    "templates/long-40-pages.docx": {
+      "sha256": "81c1d677d053f897d4be1ea92a88f36811ff5736dd412ad0cbb850f416d78539",
+      "bytes": 3473
+    },
+    "templates/plain-letter.docx": {
+      "sha256": "3ca0f376c645c1112f3fca8bebc73249332eb51b9a75f42c60378d92d39928f9",
+      "bytes": 1031
+    },
+    "templates/rtl.docx": {
+      "sha256": "4242800040e30866b45a14f10c36d63b5679df351357b33f4a3a9a1e6ab47d0f",
+      "bytes": 1015
+    },
+    "templates/split-placeholder.docx": {
+      "sha256": "297ad17d8207d8d5ac179a7745bebbdd2fa679848dd51a64283337c3ed1c9dc9",
+      "bytes": 1011
+    },
+    "templates/table.docx": {
+      "sha256": "91aff1780f01fcc1bd7cf6252b8b9f2dc29fd547be2fc3fdca7feab0dee78bce",
+      "bytes": 1079
+    },
+    "templates/text-box.docx": {
+      "sha256": "622eb165e09472b5b89ad733c7cb93b27f1bb4941311a7f0b910df972eb59f0d",
+      "bytes": 1093
+    },
+    "templates/tracked-changes.docx": {
+      "sha256": "975c2f907d0eb26082022defd25b99d0f2675c5298c863410f48d41d0227cc8f",
+      "bytes": 1076
+    },
+    "data/bom.csv": {
+      "sha256": "ace6160b30ceec1b28e269314a2b1be25e057d526e9792b4dd384416e9e2ca95",
+      "bytes": 130
+    },
+    "data/clients.csv": {
+      "sha256": "033ca9bf7a161c368aa5357337021787da03a63e78d671b810041cd8969d21b7",
+      "bytes": 338
+    },
+    "data/dates-currency.xlsx": {
+      "sha256": "4748e871ba52b35d76c23f0f4d2862ac8f1134e39f9d036379b48611aad47044",
+      "bytes": 9077
+    },
+    "data/duplicate-headers.csv": {
+      "sha256": "fff63a978e27dc416c30d1014e9aa0463685e5189293279c2bf652806665bd68",
+      "bytes": 106
+    },
+    "data/empty-header.csv": {
+      "sha256": "797c84fdb6db98526f03fe4b83956e9980a28f4c3f01df071b5377be2bb5a65b",
+      "bytes": 14
+    },
+    "data/missing-column.csv": {
+      "sha256": "9f74ed92a867df5250a368d2b462bf49675a8defad26acd6af343ef59a7e3fc5",
+      "bytes": 73
+    },
+    "data/one-row.csv": {
+      "sha256": "1932ccd715effc24e3522e62fce0ba395d68f9a570f80b3eba516bc6f214b0ca",
+      "bytes": 127
+    },
+    "data/quoted-commas.csv": {
+      "sha256": "59abd2a571b6885a097bb0b24fecd1d00713027c4f6b09c84d1622087a40a81a",
+      "bytes": 191
+    },
+    "data/rows-2000.csv": {
+      "sha256": "5c64fd2840087ec867368a37ee9b7eebab848650d7c33d7021ce461bd80a1d09",
+      "bytes": 110933
+    },
+    "data/rows-500.csv": {
+      "sha256": "d0c3cfbb564cb90189ba07990da9a83049f69a33197b51bb8c4b64d91907f653",
+      "bytes": 27432
+    },
+    "data/utf16.csv": {
+      "sha256": "ef8174cb36bd9586908bf37e2d10fdd6828a6f8ae33370ea62891483f2fa979d",
+      "bytes": 284
+    }
+  },
+  "pairs": [
+    {
+      "name": "plain-letter",
+      "template": "templates/plain-letter.docx",
+      "templateSha256": "3ca0f376c645c1112f3fca8bebc73249332eb51b9a75f42c60378d92d39928f9",
+      "data": "data/clients.csv",
+      "dataSha256": "033ca9bf7a161c368aa5357337021787da03a63e78d671b810041cd8969d21b7",
+      "datasetRowsSha256": "5e0ad0bb12f280b3e79dd74cb9e35e62b75a8b58c731c9bc1df18ecb5a8d2b85",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 4,
+      "documentCount": 4,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "25609e64eb662deeb677cdff58de69cd5cc0ca3438eb1c1f66bcea95e82b0233"
+        },
+        {
+          "fileName": "Zoë Martin_2.docx",
+          "sha256": "b73df699a085684000111e4a0b0f49e7af1b39789bb4706093e956c9283bb6a2"
+        },
+        {
+          "fileName": "Daniel Okafor_3.docx",
+          "sha256": "baa251cc554f16fb76486450f2b8e03ce80c33b24e6b7aa393db555ff56f54b6"
+        },
+        {
+          "fileName": "Ana & Sons_4.docx",
+          "sha256": "08ff2e4e7d9831b03d728acc83883d26d784560a07d58512bd50784a52f6de98"
+        }
+      ],
+      "textSnapshot": "golden/plain-letter.txt",
+      "cli": true
+    },
+    {
+      "name": "header-footer-case",
+      "template": "templates/header-footer-case.docx",
+      "templateSha256": "3ddfd200ee99420e1c2ac1ac6b094ea826ca3072432a0fa8a4980eb5e8f6d831",
+      "data": "data/clients.csv",
+      "dataSha256": "033ca9bf7a161c368aa5357337021787da03a63e78d671b810041cd8969d21b7",
+      "datasetRowsSha256": "5e0ad0bb12f280b3e79dd74cb9e35e62b75a8b58c731c9bc1df18ecb5a8d2b85",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{Reference}}_{{ClientName}}"
+      },
+      "rowCount": 4,
+      "documentCount": 4,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "PS-2026-014_Priya Shah.docx",
+          "sha256": "cfb51de4dca6c90d898c41eb4dc0cc1bbae29426a5e12c411e09c9c36ec50a1b"
+        },
+        {
+          "fileName": "ZM-2026-002_Zoë Martin.docx",
+          "sha256": "ba6bb5fbe503b657810901645baccae17c84e10ee652970c4fbbdbbb769dd7cf"
+        },
+        {
+          "fileName": "DO-2026-007_Daniel Okafor.docx",
+          "sha256": "30893547b916c603cd518c8c5233d06be6f1ee2abbc9ccd1f788524975d382c4"
+        },
+        {
+          "fileName": "AS-2026-101_Ana & Sons.docx",
+          "sha256": "d3843ee58b6b30c7ce1400c3f85e3a262d9304f7c3e0e4cc8288a2c60a8c75d0"
+        }
+      ],
+      "textSnapshot": "golden/header-footer-case.txt",
+      "cli": true
+    },
+    {
+      "name": "table",
+      "template": "templates/table.docx",
+      "templateSha256": "91aff1780f01fcc1bd7cf6252b8b9f2dc29fd547be2fc3fdca7feab0dee78bce",
+      "data": "data/clients.csv",
+      "dataSha256": "033ca9bf7a161c368aa5357337021787da03a63e78d671b810041cd8969d21b7",
+      "datasetRowsSha256": "5e0ad0bb12f280b3e79dd74cb9e35e62b75a8b58c731c9bc1df18ecb5a8d2b85",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 4,
+      "documentCount": 4,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "e05163f8ad29c009b5d4af883645717f62e9a386b06ab9418e815a7d52fcf34a"
+        },
+        {
+          "fileName": "Zoë Martin_2.docx",
+          "sha256": "885f3ae82e1e00b3e66fc0ecf1dcef4c2f1841a55b065de31837d8e5c7e85096"
+        },
+        {
+          "fileName": "Daniel Okafor_3.docx",
+          "sha256": "397d6266cc8a3aea863d97e1d0166a0c8f58e9ece83c3fcac2339467f65cbe47"
+        },
+        {
+          "fileName": "Ana & Sons_4.docx",
+          "sha256": "74a7e39e205244363d93114a13ab303abbffd6ae667d961b1e3fb3fd6658a167"
+        }
+      ],
+      "textSnapshot": "golden/table.txt"
+    },
+    {
+      "name": "text-box",
+      "template": "templates/text-box.docx",
+      "templateSha256": "622eb165e09472b5b89ad733c7cb93b27f1bb4941311a7f0b910df972eb59f0d",
+      "data": "data/clients.csv",
+      "dataSha256": "033ca9bf7a161c368aa5357337021787da03a63e78d671b810041cd8969d21b7",
+      "datasetRowsSha256": "5e0ad0bb12f280b3e79dd74cb9e35e62b75a8b58c731c9bc1df18ecb5a8d2b85",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 4,
+      "documentCount": 4,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "2f649691c62342b4b598db737be48eb11d8bfb4427ec8f31b7d36e18106244e6"
+        },
+        {
+          "fileName": "Zoë Martin_2.docx",
+          "sha256": "0d22026384942fcd7e6562c45d71203a572ec95d587d2accd4275515aae2b3a9"
+        },
+        {
+          "fileName": "Daniel Okafor_3.docx",
+          "sha256": "2ef2638f0277ed21ff32fec59a6a67b4ab528a4a2f263c22371cd277f04b1eed"
+        },
+        {
+          "fileName": "Ana & Sons_4.docx",
+          "sha256": "8921300bac7c482ac216c18e149178d1dfd870eb809cdc368301f0d6e5cde3c2"
+        }
+      ],
+      "textSnapshot": "golden/text-box.txt"
+    },
+    {
+      "name": "split-placeholder",
+      "template": "templates/split-placeholder.docx",
+      "templateSha256": "297ad17d8207d8d5ac179a7745bebbdd2fa679848dd51a64283337c3ed1c9dc9",
+      "data": "data/clients.csv",
+      "dataSha256": "033ca9bf7a161c368aa5357337021787da03a63e78d671b810041cd8969d21b7",
+      "datasetRowsSha256": "5e0ad0bb12f280b3e79dd74cb9e35e62b75a8b58c731c9bc1df18ecb5a8d2b85",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 4,
+      "documentCount": 4,
+      "issueCounts": {
+        "SPLIT_RUN_REPAIRED": 8
+      },
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "d608616a8c622d6e525758598a85ac9fa207ae190d8668f9062d88f20ca64f7c"
+        },
+        {
+          "fileName": "Zoë Martin_2.docx",
+          "sha256": "e04b0ac4a0bfc6980be23690fcb009f74423178658f30c82fc10e2ee847e13fe"
+        },
+        {
+          "fileName": "Daniel Okafor_3.docx",
+          "sha256": "b6d89df35e1c418c5127c436d6a1f4b77101fb93ede2f6eb98879d0d07aaed71"
+        },
+        {
+          "fileName": "Ana & Sons_4.docx",
+          "sha256": "2a1b77b17adf228e7d8707ed664666286787f4cffdb1d86da11e55e9b3c4caf2"
+        }
+      ],
+      "textSnapshot": "golden/split-placeholder.txt",
+      "cli": true
+    },
+    {
+      "name": "tracked-changes",
+      "template": "templates/tracked-changes.docx",
+      "templateSha256": "975c2f907d0eb26082022defd25b99d0f2675c5298c863410f48d41d0227cc8f",
+      "data": "data/clients.csv",
+      "dataSha256": "033ca9bf7a161c368aa5357337021787da03a63e78d671b810041cd8969d21b7",
+      "datasetRowsSha256": "5e0ad0bb12f280b3e79dd74cb9e35e62b75a8b58c731c9bc1df18ecb5a8d2b85",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 4,
+      "documentCount": 4,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "2ef958866722452a60a5dcd6604c42c6a1c2f09f65850a8f11674e1d90de881b"
+        },
+        {
+          "fileName": "Zoë Martin_2.docx",
+          "sha256": "6ed35a12311edaefd2906d9f16ce24308fd9b92e927005b41f5805142fa04acf"
+        },
+        {
+          "fileName": "Daniel Okafor_3.docx",
+          "sha256": "b8a4ff06f949b7514ad8f017a440f9824df099c0c190c3b67410b5213d7b13b3"
+        },
+        {
+          "fileName": "Ana & Sons_4.docx",
+          "sha256": "1865eb805ab800971ab8c1a8d49778e9ed7d11f96f756a96ab5f5375268d0f8d"
+        }
+      ],
+      "textSnapshot": "golden/tracked-changes.txt"
+    },
+    {
+      "name": "rtl",
+      "template": "templates/rtl.docx",
+      "templateSha256": "4242800040e30866b45a14f10c36d63b5679df351357b33f4a3a9a1e6ab47d0f",
+      "data": "data/clients.csv",
+      "dataSha256": "033ca9bf7a161c368aa5357337021787da03a63e78d671b810041cd8969d21b7",
+      "datasetRowsSha256": "5e0ad0bb12f280b3e79dd74cb9e35e62b75a8b58c731c9bc1df18ecb5a8d2b85",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 4,
+      "documentCount": 4,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "467a94ad0318517e64c171dc23edd0585fa44887ec52b224b30aaf5f9d274ea4"
+        },
+        {
+          "fileName": "Zoë Martin_2.docx",
+          "sha256": "ab84ad9e9b3af44ff782418ce6545dd9a93bc2c8f43b8c55af1ce998325495a4"
+        },
+        {
+          "fileName": "Daniel Okafor_3.docx",
+          "sha256": "516a1e66f1bfb4b12ffa752c630bba20dae3e56a153684268ec40da887eb0a8b"
+        },
+        {
+          "fileName": "Ana & Sons_4.docx",
+          "sha256": "47657c839727e6d2a58a3a5bc71a645493f71a6a459c5f1cc79784fdca2bc872"
+        }
+      ],
+      "textSnapshot": "golden/rtl.txt"
+    },
+    {
+      "name": "long-40-pages",
+      "template": "templates/long-40-pages.docx",
+      "templateSha256": "81c1d677d053f897d4be1ea92a88f36811ff5736dd412ad0cbb850f416d78539",
+      "data": "data/one-row.csv",
+      "dataSha256": "1932ccd715effc24e3522e62fce0ba395d68f9a570f80b3eba516bc6f214b0ca",
+      "datasetRowsSha256": "1171a47715c1c639e29b09b259b19f5fcd213ce5ac739d879cba9452e0a4393d",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 1,
+      "documentCount": 1,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "4fce824ce4944b934add947052f9f5c88aa5b83893f1fdf455c032d79c718696"
+        }
+      ],
+      "textSnapshot": "golden/long-40-pages.txt"
+    },
+    {
+      "name": "quoted-commas",
+      "template": "templates/plain-letter.docx",
+      "templateSha256": "3ca0f376c645c1112f3fca8bebc73249332eb51b9a75f42c60378d92d39928f9",
+      "data": "data/quoted-commas.csv",
+      "dataSha256": "59abd2a571b6885a097bb0b24fecd1d00713027c4f6b09c84d1622087a40a81a",
+      "datasetRowsSha256": "af5b168f27642a033c045e901d7f14970e887c84f459a40ce99af2f1bbadce9b",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 2,
+      "documentCount": 2,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Smith, Ada_1.docx",
+          "sha256": "5669abca8fa56ccb0dacca5984d6579bebf3e463e4ce976ae3a3c8df61a9e07c"
+        },
+        {
+          "fileName": "Okafor, Daniel_2.docx",
+          "sha256": "919b1aee54db489f7ffef4e4fd643e70f143b15eebdee7f009900f65e89ef0d7"
+        }
+      ],
+      "textSnapshot": "golden/quoted-commas.txt"
+    },
+    {
+      "name": "utf16",
+      "template": "templates/plain-letter.docx",
+      "templateSha256": "3ca0f376c645c1112f3fca8bebc73249332eb51b9a75f42c60378d92d39928f9",
+      "data": "data/utf16.csv",
+      "dataSha256": "ef8174cb36bd9586908bf37e2d10fdd6828a6f8ae33370ea62891483f2fa979d",
+      "datasetRowsSha256": "2255435477b9dc0d82782edc820d3534a19fb18cd09c9f53ebb934ea8da50fd7",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 2,
+      "documentCount": 2,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Zoë Martin_1.docx",
+          "sha256": "59650ff773a0ad41ef90f040f417d480f7262e8afdecbe1533cbe41566d94cf4"
+        },
+        {
+          "fileName": "Ana & Sons_2.docx",
+          "sha256": "992371cf0ffd3b0f921e6dd8591bfabaa8a3b669785a2c8ffd84b69f7ef00f6d"
+        }
+      ],
+      "textSnapshot": "golden/utf16.txt"
+    },
+    {
+      "name": "bom",
+      "template": "templates/plain-letter.docx",
+      "templateSha256": "3ca0f376c645c1112f3fca8bebc73249332eb51b9a75f42c60378d92d39928f9",
+      "data": "data/bom.csv",
+      "dataSha256": "ace6160b30ceec1b28e269314a2b1be25e057d526e9792b4dd384416e9e2ca95",
+      "datasetRowsSha256": "1171a47715c1c639e29b09b259b19f5fcd213ce5ac739d879cba9452e0a4393d",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 1,
+      "documentCount": 1,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "25609e64eb662deeb677cdff58de69cd5cc0ca3438eb1c1f66bcea95e82b0233"
+        }
+      ],
+      "textSnapshot": "golden/bom.txt"
+    },
+    {
+      "name": "duplicate-headers",
+      "template": "templates/plain-letter.docx",
+      "templateSha256": "3ca0f376c645c1112f3fca8bebc73249332eb51b9a75f42c60378d92d39928f9",
+      "data": "data/duplicate-headers.csv",
+      "dataSha256": "fff63a978e27dc416c30d1014e9aa0463685e5189293279c2bf652806665bd68",
+      "datasetRowsSha256": "7ad59c66bf2bb56e9bee3abd4da4dc8efebfdeb648761c9022aaee3aeb5040c5",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 1,
+      "documentCount": 1,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "f3b0d0e8c9b233bad8b988355eb688e0e17537c87898f996ff983894ecdaa273"
+        }
+      ],
+      "textSnapshot": "golden/duplicate-headers.txt"
+    },
+    {
+      "name": "dates-currency",
+      "template": "templates/plain-letter.docx",
+      "templateSha256": "3ca0f376c645c1112f3fca8bebc73249332eb51b9a75f42c60378d92d39928f9",
+      "data": "data/dates-currency.xlsx",
+      "dataSha256": "4748e871ba52b35d76c23f0f4d2862ac8f1134e39f9d036379b48611aad47044",
+      "datasetRowsSha256": "d0944d4d7d8339597e2fffce87e8d61192e19bb4db2cce7ba42c2bb81fac2e20",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 2,
+      "documentCount": 2,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "3a2ec63c9d58e479a5c9831959e73d2bdb09a4ec0f089808085e46c047dc7e0c"
+        },
+        {
+          "fileName": "Zoë Martin_2.docx",
+          "sha256": "9583ba63310c4fd8fe9c73be18de3796f4e4fad9f9abb7b9b5a5e4fae3eb6873"
+        }
+      ],
+      "textSnapshot": "golden/dates-currency.txt"
+    },
+    {
+      "name": "missing-placeholder",
+      "template": "templates/plain-letter.docx",
+      "templateSha256": "3ca0f376c645c1112f3fca8bebc73249332eb51b9a75f42c60378d92d39928f9",
+      "data": "data/missing-column.csv",
+      "dataSha256": "9f74ed92a867df5250a368d2b462bf49675a8defad26acd6af343ef59a7e3fc5",
+      "datasetRowsSha256": "ced43cf6d1582e8e408c5eb2cc07538fbcb7124596c35bc3fb1acefcb040fc4c",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 2,
+      "documentCount": 2,
+      "issueCounts": {
+        "UNRESOLVED_PLACEHOLDER": 6
+      },
+      "unresolvedPlaceholders": [
+        "Amount",
+        "Date",
+        "Reference"
+      ],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "3f88fe6e68542c1d68179f5ae80f3b4fb4b565775d41d94079bf7544b058232a"
+        },
+        {
+          "fileName": "Daniel Okafor_2.docx",
+          "sha256": "ce62c6880a86333f7de41dfc4a2273eb44722561839add19d65b688230ab2381"
+        }
+      ],
+      "textSnapshot": "golden/missing-placeholder.txt"
+    },
+    {
+      "name": "rows-500",
+      "template": "templates/plain-letter.docx",
+      "templateSha256": "3ca0f376c645c1112f3fca8bebc73249332eb51b9a75f42c60378d92d39928f9",
+      "data": "data/rows-500.csv",
+      "dataSha256": "d0c3cfbb564cb90189ba07990da9a83049f69a33197b51bb8c4b64d91907f653",
+      "datasetRowsSha256": "e5e14a4fad6a0253bc53ae96e4e919686f39aefacb954e9a1d510710dc6244b4",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 500,
+      "documentCount": 500,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputDigest": "718b1890513126a1deee634a1c602477092e5fcec4b1222569ea06fa9bdacbe4",
+      "firstOutput": {
+        "fileName": "Client 0001_1.docx",
+        "sha256": "437bc6bae6328bce9f8c3fd7f5625b96b4ba1e9a9d7b2aa250a3c35674889455"
+      },
+      "lastOutput": {
+        "fileName": "Client 0500_500.docx",
+        "sha256": "99a2daa4228d19395cb32b94fea0f56166f6067c164d73a4a8e705cb52a50fbc"
+      },
+      "textSnapshot": null,
+      "cli": true
+    }
+  ]
+}

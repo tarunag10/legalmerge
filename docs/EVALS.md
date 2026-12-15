@@ -1,0 +1,346 @@
+# Evals and quality gates
+
+This page explains how a team runs the LegalMerge merge engine in CI, how to read
+`merge-report.json`, how to compare two runs, and which inputs and Word constructs the engine
+supports.
+
+The browser app and the command line use the same engine (`src/lib/merge/engine.ts` and
+`src/lib/merge/job.ts`). The checks below cover both paths.
+
+## What CI runs
+
+The workflow is `.github/workflows/ci.yml`. It runs on Node 20 on every push to `main` and on
+every pull request.
+
+| Step                    | Command                                                                | What it enforces                                                                                                                                                                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Audit                   | `npm audit --omit=dev --audit-level=high`                              | No high or critical advisory in production dependencies.                                                                                                                                                                                                                               |
+| Types                   | `npm run typecheck`                                                    | TypeScript for the app and the CLI.                                                                                                                                                                                                                                                    |
+| Lint                    | `npm run lint`                                                         | ESLint with the React hooks and `jsx-a11y` rules.                                                                                                                                                                                                                                      |
+| Unit tests and coverage | `npm run test:coverage`                                                | Vitest plus v8 coverage on `src/lib/**/*.ts`. Thresholds: 85% lines, 85% statements, 80% branches, 90% functions. The run fails below a threshold.                                                                                                                                     |
+| Performance             | `npm run test:perf`                                                    | 500 rows with a 60 kB template must finish in under 6,000 ms. Each run prints `Perf: 500 rows x <size> kB template in <n> ms` to the CI log.                                                                                                                                           |
+| Build                   | `npm run build`                                                        | Typecheck, Vite production build in `dist/`, and the CLI bundle in `packages/cli/dist/bin.js`.                                                                                                                                                                                         |
+| Bundle budget           | `npm run check:bundle`                                                 | Parses `dist/index.html` and gzips the initial scripts and styles at level 9. The total must stay at or below 300 kB gzip. Lazy chunks, such as the Excel reader, are not counted.                                                                                                     |
+| CLI on fixtures         | `npm run eval:cli`                                                     | Runs the built CLI on the fixture pairs marked `cli` in the golden manifest, compares every output hash and report field, and checks that `--strict` exits 1 on missing placeholders.                                                                                                  |
+| Browser tests           | `npx playwright install --with-deps chromium`, then `npm run test:e2e` | Full flows (happy path, missing placeholder, cancel mid-merge, mocked quota error, reload persistence, dark mode, keyboard-only) and axe checks on the home, guide, privacy and results views. The tests run against `npm run preview`, so the production security headers are active. |
+
+Run the same gate locally:
+
+```bash
+npm run format:check
+npm run typecheck
+npm run lint
+npm run test:coverage
+npm run test:perf
+npm run build
+npm run check:bundle
+npm run eval:cli
+npx playwright install chromium   # first time only
+npm run test:e2e
+npm audit --omit=dev --audit-level=high
+```
+
+`npm run evals` runs coverage, performance, the bundle check and the CLI fixture check in one
+command. Run `npm run build` before it.
+
+On a Linux machine without user namespaces, start Playwright with `PW_NO_SANDBOX=1`. CI does not
+set that variable.
+
+## Fixtures and golden files
+
+`fixtures/` holds a fixed corpus built by `scripts/make-fixtures.mjs`. The script is
+deterministic: the same source gives the same bytes.
+
+Templates in `fixtures/templates/`:
+
+| File                       | Purpose                                                           |
+| -------------------------- | ----------------------------------------------------------------- |
+| `plain-letter.docx`        | Body text with five placeholders.                                 |
+| `header-footer-case.docx`  | Placeholders in the header and the footer.                        |
+| `table.docx`               | Placeholders inside table cells.                                  |
+| `text-box.docx`            | Placeholders inside a text box (`w:txbxContent`).                 |
+| `split-placeholder.docx`   | Word splits `{{ClientName}}` and `{{Reference}}` across runs.     |
+| `tracked-changes.docx`     | Inserted text (`w:ins`) is merged; deleted text (`w:del`) is not. |
+| `rtl.docx`                 | Right-to-left paragraph and run markup (`w:bidi`, `w:rtl`).       |
+| `long-40-pages.docx`       | 39 page breaks, with placeholders at the start and the end.       |
+| `invalid/corrupt.docx`     | Random bytes, not a zip.                                          |
+| `invalid/renamed-doc.docx` | An old `.doc` file renamed to `.docx`.                            |
+| `invalid/empty.docx`       | Zero-byte file.                                                   |
+| `invalid/zip-bomb.docx`    | 20,001 zip entries, over the 20,000-entry limit.                  |
+
+Data files in `fixtures/data/`:
+
+| File                    | Purpose                                                     |
+| ----------------------- | ----------------------------------------------------------- |
+| `one-row.csv`           | One row.                                                    |
+| `clients.csv`           | Four rows with commas, quotes, `&`, and non-ASCII names.    |
+| `rows-500.csv`          | 500 rows, used by the performance test and the CLI eval.    |
+| `rows-2000.csv`         | 2,000 rows, used by the cancel test.                        |
+| `quoted-commas.csv`     | Quoted commas, escaped quotes, and a newline inside a cell. |
+| `utf16.csv`             | UTF-16LE with a byte order mark.                            |
+| `bom.csv`               | UTF-8 with a byte order mark.                               |
+| `duplicate-headers.csv` | Two columns named `Matter`; the second becomes `Matter_2`.  |
+| `missing-column.csv`    | No `Reference`, `Date` or `Amount` column.                  |
+| `empty-header.csv`      | The first row has no column names.                          |
+| `dates-currency.xlsx`   | Excel date and currency cells with number formats.          |
+
+`npm run fixtures:build` rewrites the corpus. Run it only when you mean to change a fixture.
+Then run `npm run golden:update` and review the diff.
+
+### Golden tests
+
+`fixtures/golden/manifest.json` is the reference for every fixture and merge pair. For each
+fixture file it stores the SHA-256 hash and byte size. For each pair it stores:
+
+- the pair name, template path and hash, data path and hash, and the dataset row hash;
+- the merge options (`missing`, `fileNamePattern`), row count, and document count;
+- `issueCounts` and `unresolvedPlaceholders` from the report summary;
+- for each output: `fileName` and `sha256`, or for the 500-row batch an `outputDigest` (SHA-256 of
+  the sorted output list) plus the first and last output;
+- the text snapshot path.
+
+The text snapshots `fixtures/golden/<pair>.txt` show the merged body text of each output, in row
+order.
+
+`src/lib/evals/golden.test.ts` recomputes the manifest and the snapshots from the fixture bytes.
+It fails if a fixture byte, a merge rule, an option, or a snapshot changes. The test also fails
+if a fixture file is added or removed, or if `fixtures/golden/` has an unexpected file. This is
+how CI fails when a fixture hash changes.
+
+Regenerate the golden files only with the explicit script:
+
+```bash
+npm run golden:update
+```
+
+`scripts/update-golden.mjs` runs the golden test with `UPDATE_GOLDEN=1`. The script rewrites
+`fixtures/golden/manifest.json` and the text snapshots as plain text, so `git diff -- fixtures/golden`
+is easy to review. Commit the fixture bytes, the manifest, and the snapshots together. Do not edit
+the manifest by hand.
+
+`src/lib/evals/fixtures.test.ts` checks the invalid fixture error codes, each Word construct, and
+the data readers. `src/lib/evals/perf.test.ts` holds the performance test. `packages/cli/src/fixtures.test.ts`
+checks the CLI in process during the unit test run.
+
+## The CLI in CI
+
+The CLI is built to `packages/cli/dist/bin.js` by `npm run build` (or `npm run build:cli`).
+
+```bash
+node packages/cli/dist/bin.js merge \
+  --template fixtures/templates/plain-letter.docx \
+  --data fixtures/data/clients.csv \
+  --out out/plain-letter \
+  --pattern '{{ClientName}}_{{Index}}' \
+  --missing keep \
+  --report
+```
+
+You can also use `npm run cli -- merge ...`.
+
+| Option                   | Meaning                                                                                                                                                                                                                             |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--template <file.docx>` | The Word template. Required.                                                                                                                                                                                                        |
+| `--data <file>`          | The data file (`.csv`, `.tsv`, `.txt`, `.xlsx`). Required.                                                                                                                                                                          |
+| `--out <dir>`            | Output directory. Required. It is created if missing.                                                                                                                                                                               |
+| `--pattern <pattern>`    | File name pattern. Default: `Document_{{Index}}`. `{{Index}}` and `{{RowNum}}` both give the 1-based row number. Any other `{{Column}}` looks up a column by name (case-insensitive, trimmed); a missing column becomes empty text. |
+| `--missing <mode>`       | `keep` (default), `blank`, or `error` for a placeholder with no column.                                                                                                                                                             |
+| `--map <Name=Column>`    | Use a specific column for a placeholder. Repeat for more pairs.                                                                                                                                                                     |
+| `--strict`               | Write the documents and report, then exit 1 if any placeholder has no column.                                                                                                                                                       |
+| `--report [file]`        | Write the report. A bare flag writes `<out>/merge-report.json`; a path writes there; no flag writes no report.                                                                                                                      |
+
+Exit codes: `0` on success, including a run with unresolved placeholders when `--strict` is not
+set. `1` on a usage error, a bad input, a blocked preflight check, `--missing error` with a missing
+column, or `--strict` with unresolved placeholders. Errors go to standard error and show the
+error message plus the suggested next step.
+
+The CLI is deterministic. Entry order and zip timestamps are fixed, output files are sorted, and
+`generatedAt` is `null`. Two runs with the same template, data, and options give byte-identical
+documents and report. That lets CI compare hashes.
+
+`scripts/check-cli-fixtures.mjs` runs the built CLI on the manifest pairs marked `cli`:
+`plain-letter`, `header-footer-case`, `split-placeholder`, and `rows-500`. It checks every output
+file name and SHA-256 hash, the report counts, and the template, dataset-row, and file hashes. It
+also runs `missing-column.csv` with `--strict` and expects exit code 1.
+
+### Token names in file names
+
+The report `options.fileNamePattern` records what was used. The default in the CLI and engine is
+`Document_{{Index}}`. The web app starts with `{{Name}}_{{Index}}`; when the data has no `Name`
+column, files fall back to `Document_1.docx`, `Document_2.docx`, and so on. File names replace
+illegal characters with `_`, normalize to NFC, collapse spaces, trim dots and spaces, cap the base
+name at 120 characters, prefix reserved Windows names with `_`, always end in `.docx`, and add
+`-2`, `-3` on duplicates (case-insensitive).
+
+## Reading `merge-report.json`
+
+The report is UTF-8 JSON with two-space indentation and a final newline. The same shape is used by
+the browser download and the CLI.
+
+```json
+{
+  "reportVersion": 1,
+  "appVersion": "0.1.0",
+  "algorithmVersion": 1,
+  "generatedAt": null,
+  "template": { "fileName": "plain-letter.docx", "bytes": 1031, "sha256": "3ca0f3..." },
+  "dataset": { "fileName": "clients.csv", "rowCount": 4, "sha256": "5e0ad0..." },
+  "options": { "missing": "keep", "fileNamePattern": "{{ClientName}}_{{Index}}" },
+  "preflight": { "status": "ok", "warnings": [] },
+  "summary": {
+    "status": "ok",
+    "documentCount": 4,
+    "documentsWithIssues": 0,
+    "unresolvedPlaceholders": [],
+    "issueCounts": {}
+  },
+  "outputs": [
+    {
+      "fileName": "Priya Shah_1.docx",
+      "bytes": 1070,
+      "sha256": "25609e...",
+      "issues": []
+    }
+  ]
+}
+```
+
+| Field                                  | Meaning                                                                                                                                                                                                                                                                       |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reportVersion`                        | Format version. It is `1`.                                                                                                                                                                                                                                                    |
+| `appVersion`                           | App version that made the report.                                                                                                                                                                                                                                             |
+| `algorithmVersion`                     | Merge rule version. It goes up when merge behaviour changes, so old reports stay readable.                                                                                                                                                                                    |
+| `generatedAt`                          | ISO timestamp from the web app. `null` from the CLI, so runs are comparable.                                                                                                                                                                                                  |
+| `template`                             | File name, byte size, and SHA-256 of the exact template bytes.                                                                                                                                                                                                                |
+| `dataset.fileName`, `dataset.rowCount` | The data file name and the number of rows merged.                                                                                                                                                                                                                             |
+| `dataset.sha256`                       | Hash of the merged rows as canonical JSON: sorted keys, missing values as `""`. The column order in the file does not change this hash. It is not the hash of the raw file.                                                                                                   |
+| `options`                              | `missing` mode and the resolved file name pattern.                                                                                                                                                                                                                            |
+| `preflight`                            | `status` (`ok`, `warn`, `block`) and `warnings`. Each warning has `id`, `title`, `detail`, and optional `names`. Warning ids: `parts`, `rows`, `placeholders`, `unmatched`, `empty`, `extra`, `names`. Only warnings are stored; this is the check that ran before the merge. |
+| `summary.status`                       | `ok` when no document has an issue, `issues` otherwise.                                                                                                                                                                                                                       |
+| `summary.documentCount`                | Number of output documents.                                                                                                                                                                                                                                                   |
+| `summary.documentsWithIssues`          | Number of documents with at least one issue.                                                                                                                                                                                                                                  |
+| `summary.unresolvedPlaceholders`       | Sorted unique placeholder names left as `{{Name}}` because the data has no matching column.                                                                                                                                                                                   |
+| `summary.issueCounts`                  | Count of each issue code across all documents.                                                                                                                                                                                                                                |
+| `outputs[]`                            | One entry per row, in row order: `fileName`, `bytes`, `sha256`, and `issues`.                                                                                                                                                                                                 |
+| `outputs[].issues[]`                   | `code`, `part` (for example `word/document.xml`), optional `placeholder`, optional `detail`.                                                                                                                                                                                  |
+
+Issue codes:
+
+| Code                     | Meaning                                                                                                                                                              |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UNRESOLVED_PLACEHOLDER` | The template has `{{Name}}` but the data has no matching column. With `missing: keep` the placeholder stays in the document. Reported once per placeholder per part. |
+| `SPLIT_RUN_REPAIRED`     | Word split the placeholder across runs. The engine joined the runs and merged the value. Reported once per placeholder per part.                                     |
+| `INVALID_XML_CHAR`       | The value had a character that XML 1.0 or Word cannot store. The character was removed and the value was written without it.                                         |
+
+To fail a CI job on issues, use `--strict` for unresolved placeholders, or read the report in a
+script. For example, fail when `summary.status !== "ok"` or when `summary.issueCounts` has any
+code you do not accept.
+
+The web app always merges with missing values kept (`missing: keep`) and downloads the report from
+the results step. The report is also written to `<out>/merge-report.json` by the CLI with
+`--report`.
+
+## Diffing two runs
+
+Because the CLI output is deterministic, the simplest comparison is a direct diff of two report
+files:
+
+```bash
+node packages/cli/dist/bin.js merge --template old.docx --data clients.csv --out out/old --report
+node packages/cli/dist/bin.js merge --template new.docx --data clients.csv --out out/new --report
+diff -u out/old/merge-report.json out/new/merge-report.json
+```
+
+For a summary keyed by output file name (for example when row values change file names), save this
+as `compare-reports.mjs` and run it with the two report paths:
+
+```js
+import { readFileSync } from 'node:fs';
+
+const [beforePath, afterPath] = process.argv.slice(2);
+const before = JSON.parse(readFileSync(beforePath, 'utf8'));
+const after = JSON.parse(readFileSync(afterPath, 'utf8'));
+
+const beforeByName = new Map(before.outputs.map((output) => [output.fileName, output]));
+const afterByName = new Map(after.outputs.map((output) => [output.fileName, output]));
+
+const added = [...afterByName.keys()].filter((name) => !beforeByName.has(name)).sort();
+const removed = [...beforeByName.keys()].filter((name) => !afterByName.has(name)).sort();
+const changed = [...afterByName.keys()]
+  .filter((name) => {
+    const old = beforeByName.get(name);
+    const next = afterByName.get(name);
+    return old && next && old.sha256 !== next.sha256;
+  })
+  .sort();
+
+console.log(
+  JSON.stringify(
+    {
+      templateBefore: before.template.sha256,
+      templateAfter: after.template.sha256,
+      datasetBefore: before.dataset.sha256,
+      datasetAfter: after.dataset.sha256,
+      status: { before: before.summary.status, after: after.summary.status },
+      counts: {
+        before: before.summary.documentCount,
+        after: after.summary.documentCount,
+      },
+      issues: {
+        before: before.summary.issueCounts,
+        after: after.summary.issueCounts,
+      },
+      added,
+      removed,
+      changed,
+    },
+    null,
+    2,
+  ),
+);
+```
+
+`changed` lists outputs whose bytes differ. `added` and `removed` cover renamed or dropped
+documents. For a source-level comparison of two app versions, run the same fixture pair through
+both builds and compare the `sha256` values in the report or the golden manifest.
+
+## Compatibility matrix
+
+### Word template constructs
+
+| Construct                                              | Status            | Notes                                                                                                                           |
+| ------------------------------------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Body paragraphs and runs                               | Supported         | Formatting, styles, and run properties are kept. A merged placeholder takes the formatting of its first run.                    |
+| Tables                                                 | Supported         | Placeholders in table cells are merged. Table XML is kept. Covered by `table.docx`.                                             |
+| Text boxes                                             | Supported         | Text inside `w:txbxContent` in `word/document.xml` is merged. Covered by `text-box.docx`.                                       |
+| Headers and footers                                    | Supported         | Every `word/header*.xml` and `word/footer*.xml` part is merged. Covered by `header-footer-case.docx`.                           |
+| Footnotes and endnotes                                 | Supported         | `word/footnotes.xml` and `word/endnotes.xml` are merged when present. No dedicated golden fixture.                              |
+| Placeholder split across runs                          | Supported         | The runs are joined and the value is written once. Issue: `SPLIT_RUN_REPAIRED`. Covered by `split-placeholder.docx`.            |
+| Tracked changes                                        | Partial by design | Text in `w:ins` is merged. Text in `w:del` / `w:delText` is not merged and is left as it is. Covered by `tracked-changes.docx`. |
+| Right-to-left text                                     | Supported         | Paragraph and run direction markup is kept. Covered by `rtl.docx`.                                                              |
+| Images, styles, numbering, themes, media               | Supported         | Copied unchanged. Only the mergeable text parts are rewritten.                                                                  |
+| Comments                                               | Not merged        | `word/comments.xml` is copied unchanged, so placeholders in comments are not replaced.                                          |
+| Native Word `MERGEFIELD` fields                        | Not supported     | Use literal `{{Name}}` placeholders.                                                                                            |
+| Conditional blocks and loops                           | Not supported     | No `{{#if}}` or `{{#each}}` syntax.                                                                                             |
+| Corrupt zip, `.doc` renamed to `.docx`, zero-byte file | Rejected          | Error code `DOCX_INVALID` with a plain message and next step.                                                                   |
+| Zip bomb or very large package                         | Rejected          | Limits: 20,000 zip entries and 200 MB total uncompressed size. Error code `DOCX_TOO_LARGE`.                                     |
+
+### Data inputs
+
+| Input                        | Status        | Notes                                                                                                                                                            |
+| ---------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.csv`, `.tsv`, `.txt`       | Supported     | Papa Parse detects the delimiter (comma, tab, semicolon, pipe), quoted cells, quoted line breaks, and BOMs.                                                      |
+| Text encoding                | Supported     | UTF-8 (with or without BOM), UTF-16LE and UTF-16BE with a BOM, and Windows-1252 as fallback.                                                                     |
+| Column names                 | Supported     | The first row holds the column names. Matching ignores case, spaces, and underscores, so `Client Name` matches `{{ClientName}}`. Duplicate names get `_2`, `_3`. |
+| Empty header or no data rows | Rejected      | Error codes `DATA_INVALID` and `DATA_NO_ROWS`.                                                                                                                   |
+| `.xlsx`, `.xlsm`             | Supported     | First worksheet only. Values use the cell display format, so dates and currency come out as shown in Excel. Covered by `dates-currency.xlsx`.                    |
+| Legacy binary `.xls`         | Not supported | The reader requires a zip-based workbook. Save as `.xlsx` first.                                                                                                 |
+| Row limit                    | No hard cap   | The UI runs in a Web Worker with progress and Cancel. The performance test covers 500 rows and 2,000-row data is in the corpus.                                  |
+
+### Runtime
+
+| Environment | Status                                                                                                                                                               |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser app | Chrome, Edge, Firefox, and Safari are the intended targets. It needs ES2022 modules, a Web Worker, Web Crypto, and IndexedDB. CI browser tests run in Chromium only. |
+| CLI         | Node 20 and newer (`engines.node: >=20`). Built to a single file in `packages/cli/dist/bin.js`.                                                                      |
+| Network     | None after the page loads. A guard test scans `src/` for network APIs and remote assets.                                                                             |

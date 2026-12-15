@@ -76,6 +76,15 @@ describe('parseCsv', () => {
     }
   });
 
+  it('rejects a first row that has no column names', () => {
+    try {
+      parseCsv(',,,\nAda,1,2,3\n');
+      expect.unreachable('expected a data error');
+    } catch (error) {
+      expect((error as AppError).code).toBe('DATA_INVALID');
+    }
+  });
+
   it('rejects a file with no data rows', () => {
     try {
       parseCsv('Name,Case\n');
@@ -100,6 +109,29 @@ describe('decodeText', () => {
     // 0xE9 is "é" in Windows-1252 and not valid UTF-8 on its own.
     const bytes = new Uint8Array([0x4e, 0x6f, 0xe9]);
     expect(decodeText(bytes)).toBe('Noé');
+  });
+
+  it('reads UTF-16 with a byte order mark', () => {
+    const text = 'Name\tCity\nZoë\tZürich';
+    const le = new Uint8Array(2 + text.length * 2);
+    le[0] = 0xff;
+    le[1] = 0xfe;
+    for (let i = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      le[2 + i * 2] = code & 0xff;
+      le[2 + i * 2 + 1] = code >> 8;
+    }
+    expect(decodeText(le)).toBe(text);
+
+    const be = new Uint8Array(2 + text.length * 2);
+    be[0] = 0xfe;
+    be[1] = 0xff;
+    for (let i = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      be[2 + i * 2] = code >> 8;
+      be[2 + i * 2 + 1] = code & 0xff;
+    }
+    expect(decodeText(be)).toBe(text);
   });
 
   it('removes the byte order mark from a plain string', () => {

@@ -8,10 +8,19 @@ export function stripBom(text: string): string {
 }
 
 /**
- * Decode a text file. UTF-8 is tried first; a file saved by Excel on an older
- * Windows machine usually uses Windows-1252, so that is the fallback.
+ * Decode a text file. A UTF-16 byte order mark picks UTF-16; otherwise UTF-8
+ * is tried first. A file saved by Excel on an older Windows machine usually
+ * uses Windows-1252, so that is the fallback.
  */
 export function decodeText(bytes: Uint8Array): string {
+  if (bytes.length >= 2) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+      return stripBom(new TextDecoder('utf-16le').decode(bytes));
+    }
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+      return stripBom(new TextDecoder('utf-16be').decode(bytes));
+    }
+  }
   try {
     return stripBom(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
@@ -31,6 +40,17 @@ export function parseCsv(text: string): Dataset {
       'DATA_INVALID',
       'That file is empty.',
       'Choose a file with column names in the first row and at least one row of data.',
+    );
+  }
+
+  // A first row of only delimiters has no column names. Check it before Papa
+  // Parse skips that row as empty, which would hide the real problem.
+  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
+  if (!/[^\s,;\t|]/.test(firstLine)) {
+    throw new AppError(
+      'DATA_INVALID',
+      'The first row of that file has no column names.',
+      'Put the column names in the first row, for example ClientName,CaseNumber.',
     );
   }
 

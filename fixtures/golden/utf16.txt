@@ -1,0 +1,17 @@
+--- 01 Zoë Martin_1.docx ---
+Dear Zoë Martin,
+Matter: Lease renewal
+Reference: ZM-1
+Date: 2026-03-14
+Amount: $10.00
+Yours sincerely,
+[Solicitor name]
+
+--- 02 Ana & Sons_2.docx ---
+Dear Ana & Sons,
+Matter: Contract review
+Reference: AS-2
+Date: 2026-04-09
+Amount: $20.00
+Yours sincerely,
+[Solicitor name]

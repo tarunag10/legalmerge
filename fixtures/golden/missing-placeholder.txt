@@ -1,0 +1,17 @@
+--- 01 Priya Shah_1.docx ---
+Dear Priya Shah,
+Matter: Lease renewal
+Reference: {{Reference}}
+Date: {{Date}}
+Amount: {{Amount}}
+Yours sincerely,
+[Solicitor name]
+
+--- 02 Daniel Okafor_2.docx ---
+Dear Daniel Okafor,
+Matter: Contract review
+Reference: {{Reference}}
+Date: {{Date}}
+Amount: {{Amount}}
+Yours sincerely,
+[Solicitor name]

@@ -18,5 +18,10 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
+      - run: npm run test:coverage
+      - run: npm run test:perf
       - run: npm run build
+      - run: npm run check:bundle
+      - run: npm run eval:cli
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
