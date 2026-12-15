@@ -68,7 +68,7 @@ export async function runMergeJob(input: MergeJobInput): Promise<MergeJobResult>
     });
   }
 
-  const report = buildMergeReport({
+  const report = await buildMergeReport({
     template: {
       fileName: meta.templateFileName ?? '',
       bytes: input.template.length,

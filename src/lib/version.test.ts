@@ -13,8 +13,8 @@ describe('APP_VERSION', () => {
     expect(APP_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it('goes into every merge report', () => {
-    const report = buildMergeReport({
+  it('goes into every merge report', async () => {
+    const report = await buildMergeReport({
       template: { fileName: 'letter.docx', bytes: 1, sha256: 'a'.repeat(64) },
       dataset: { fileName: 'data.csv', rowCount: 0, sha256: 'b'.repeat(64) },
       options: { missing: 'keep', fileNamePattern: 'Document_{{Index}}' },

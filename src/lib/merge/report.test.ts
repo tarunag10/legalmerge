@@ -3,6 +3,9 @@ import { mergePartXml } from '../docx/merge';
 import { docXml, para, run } from '../docx/__fixtures__/docxBuilder';
 import {
   buildMergeReport,
+  canonicalJson,
+  computeReportDigest,
+  hasValidReportDigest,
   hashDataset,
   REPORT_FILE_NAME,
   serializeMergeReport,
@@ -32,6 +35,27 @@ describe('hashDataset', () => {
   });
 });
 
+describe('canonicalJson', () => {
+  it('sorts keys at every level and removes whitespace', () => {
+    const json = canonicalJson({ b: 1, a: { d: [3, { z: 1, y: 2 }], c: 'x' } });
+    expect(json).toBe('{"a":{"c":"x","d":[3,{"y":2,"z":1}]},"b":1}');
+  });
+
+  it('leaves out digest and signature fields', () => {
+    const json = canonicalJson({
+      b: 1,
+      digest: 'old',
+      signature: 'sig',
+      nested: { digest: 'inner', keep: true },
+    });
+    expect(json).toBe('{"b":1,"nested":{"keep":true}}');
+  });
+
+  it('keeps arrays in order', () => {
+    expect(canonicalJson({ list: [2, 1] })).toBe('{"list":[2,1]}');
+  });
+});
+
 describe('buildMergeReport', () => {
   const base = {
     template: { fileName: 'letter.docx', bytes: 100, sha256: 'a'.repeat(64) },
@@ -42,8 +66,8 @@ describe('buildMergeReport', () => {
 
   const unresolved = mergePartXml(docXml(para(run('{{Ghost}}'))), {}, { missing: 'keep' }).issues;
 
-  it('says ok when no document has an issue', () => {
-    const report = buildMergeReport({
+  it('says ok when no document has an issue', async () => {
+    const report = await buildMergeReport({
       ...base,
       outputs: [
         { fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] },
@@ -60,8 +84,8 @@ describe('buildMergeReport', () => {
     expect(report.preflight).toEqual({ status: 'ok', warnings: [] });
   });
 
-  it('records the preflight warnings in the report', () => {
-    const report = buildMergeReport({
+  it('records the preflight warnings in the report', async () => {
+    const report = await buildMergeReport({
       ...base,
       outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
       preflight: {
@@ -79,12 +103,15 @@ describe('buildMergeReport', () => {
 
     expect(report.preflight.status).toBe('warn');
     expect(report.preflight.warnings).toHaveLength(1);
-    expect(report.preflight.warnings[0]).toMatchObject({ id: 'unmatched', names: ['MissingField'] });
+    expect(report.preflight.warnings[0]).toMatchObject({
+      id: 'unmatched',
+      names: ['MissingField'],
+    });
     expect(JSON.parse(serializeMergeReport(report)).preflight.warnings).toHaveLength(1);
   });
 
-  it('counts issues and collects unresolved placeholders', () => {
-    const report = buildMergeReport({
+  it('counts issues and collects unresolved placeholders', async () => {
+    const report = await buildMergeReport({
       ...base,
       outputs: [
         { fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: unresolved },
@@ -104,8 +131,8 @@ describe('buildMergeReport', () => {
     expect(report.summary.issueCounts.UNRESOLVED_PLACEHOLDER).toBe(2);
   });
 
-  it('serialises to stable JSON with a final newline', () => {
-    const report = buildMergeReport({
+  it('serialises to stable JSON with a final newline', async () => {
+    const report = await buildMergeReport({
       ...base,
       outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
     });
@@ -114,5 +141,44 @@ describe('buildMergeReport', () => {
     expect(json.endsWith('\n')).toBe(true);
     expect(JSON.parse(json)).toEqual(report);
     expect(REPORT_FILE_NAME).toBe('merge-report.json');
+  });
+
+  it('adds a digest over the canonical report without the digest field', async () => {
+    const report = await buildMergeReport({
+      ...base,
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+    });
+
+    expect(report.digest).toMatch(/^[0-9a-f]{64}$/);
+    const { digest, ...body } = report;
+    expect(digest).toBe(await computeReportDigest(body));
+    expect(digest).toBe(await sha256Hex(new TextEncoder().encode(canonicalJson(body))));
+    expect(await hasValidReportDigest(report)).toBe(true);
+  });
+
+  it('changes the digest when any field changes', async () => {
+    const first = await buildMergeReport({
+      ...base,
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+    });
+    const second = await buildMergeReport({
+      ...base,
+      outputs: [{ fileName: 'Ada.docx', bytes: 11, sha256: 'c'.repeat(64), issues: [] }],
+    });
+    expect(first.digest).not.toBe(second.digest);
+  });
+
+  it('does not depend on key order or a signature field', async () => {
+    const report = await buildMergeReport({
+      ...base,
+      outputs: [{ fileName: 'Ada.docx', bytes: 10, sha256: 'c'.repeat(64), issues: [] }],
+    });
+    const { digest, ...body } = report;
+    const reordered = Object.fromEntries(Object.entries(body).reverse());
+    expect(await computeReportDigest(reordered)).toBe(digest);
+    expect(await computeReportDigest({ ...body, signature: 'abc' })).toBe(digest);
+    expect(await hasValidReportDigest({ ...reordered, digest })).toBe(true);
+    expect(await hasValidReportDigest({ ...reordered, digest: '0'.repeat(64) })).toBe(false);
+    expect(await hasValidReportDigest({ ...reordered })).toBe(false);
   });
 });

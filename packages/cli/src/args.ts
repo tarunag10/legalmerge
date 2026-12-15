@@ -4,8 +4,9 @@ export const USAGE = `LegalMerge command line
 
 Usage:
   legalmerge merge --template <file.docx> --data <file> --out <dir> [options]
+  legalmerge verify --report <file.json> --zip <file.zip>
 
-Options:
+Merge options:
   --pattern <pattern>  Output file name pattern (default: Document_{{Index}})
   --missing <mode>     What to do when a placeholder has no column:
                        keep (default), blank, or error
@@ -15,12 +16,19 @@ Options:
                        (default when no file: <out>/merge-report.json)
   --help, -h           Show this help
 
+Verify options:
+  --report <file.json>  Report to check
+  --zip <file.zip>      ZIP with the merged documents
+
 The merge writes one .docx for each data row into --out.
 The output is the same for the same input, so CI can compare hashes.
+The verify command checks the report digest and every document hash.
+It exits 1 on a mismatch.
 
 Examples:
   legalmerge merge --template letter.docx --data clients.csv --out out
-  legalmerge merge --template letter.docx --data clients.csv --out out --strict --report`;
+  legalmerge merge --template letter.docx --data clients.csv --out out --strict --report
+  legalmerge verify --report out/merge-report.json --zip documents.zip`;
 
 export type CliCommand =
   | { kind: 'help' }
@@ -35,7 +43,8 @@ export type CliCommand =
       strict: boolean;
       /** null means no report. An empty string means the default path in --out. */
       report: string | null;
-    };
+    }
+  | { kind: 'verify'; report: string; zip: string };
 
 /** A bad option or a missing option value. Shows the usage text. */
 export class CliUsageError extends Error {}
@@ -53,8 +62,9 @@ export function parseCliArgs(argv: string[]): CliCommand {
 
   const command = argv[0];
   if (command === 'help' || command === '--help' || command === '-h') return { kind: 'help' };
+  if (command === 'verify') return parseVerifyArgs(argv);
   if (command !== 'merge') {
-    throw new CliUsageError(`Unknown command "${command}". Use "merge".`);
+    throw new CliUsageError(`Unknown command "${command}". Use "merge" or "verify".`);
   }
 
   let template = '';
@@ -147,4 +157,43 @@ export function parseCliArgs(argv: string[]): CliCommand {
   if (!out) throw new CliUsageError('Missing --out <dir>.');
 
   return { kind: 'merge', template, data, out, pattern, missing, maps, strict, report };
+}
+
+function parseVerifyArgs(argv: string[]): CliCommand {
+  let report = '';
+  let zip = '';
+
+  for (let index = 1; index < argv.length; index += 1) {
+    const token = argv[index] ?? '';
+    if (!token.startsWith('-')) throw new CliUsageError(`Unexpected argument "${token}".`);
+
+    let flag = token;
+    let inline: string | undefined;
+    if (token.startsWith('--') && token.includes('=')) {
+      const equals = token.indexOf('=');
+      flag = token.slice(0, equals);
+      inline = token.slice(equals + 1);
+    }
+
+    if (flag === '--help' || flag === '-h') return { kind: 'help' };
+
+    const takeValue = (): string => {
+      if (inline !== undefined) return inline;
+      const next = argv[index + 1];
+      if (next === undefined || next.startsWith('-')) {
+        throw new CliUsageError(`Option ${flag} needs a value.`);
+      }
+      index += 1;
+      return next;
+    };
+
+    if (flag === '--report') report = takeValue();
+    else if (flag === '--zip') zip = takeValue();
+    else throw new CliUsageError(`Unknown option "${flag}".`);
+  }
+
+  if (!report) throw new CliUsageError('Missing --report <file.json>.');
+  if (!zip) throw new CliUsageError('Missing --zip <file.zip>.');
+
+  return { kind: 'verify', report, zip };
 }

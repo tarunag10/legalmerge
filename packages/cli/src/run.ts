@@ -7,6 +7,7 @@ import { DEFAULT_FILE_NAME_PATTERN } from '../../../src/lib/merge/engine';
 import { runMergeJob } from '../../../src/lib/merge/job';
 import { blockReason, buildPreflight, toReportPreflight } from '../../../src/lib/merge/preflight';
 import { REPORT_FILE_NAME } from '../../../src/lib/merge/report';
+import { verifyReportAndZip } from '../../../src/lib/merge/verify';
 import { CliInputError, CliUsageError, parseCliArgs, USAGE, type CliCommand } from './args';
 
 export type CliIo = {
@@ -119,6 +120,31 @@ async function runMerge(
   return 0;
 }
 
+async function runVerify(
+  command: Extract<CliCommand, { kind: 'verify' }>,
+  io: CliIo,
+): Promise<number> {
+  const reportBytes = await readInput(command.report, 'report');
+  let report: unknown;
+  try {
+    report = JSON.parse(new TextDecoder().decode(reportBytes));
+  } catch {
+    throw new CliInputError(`The report is not valid JSON: ${command.report}`);
+  }
+  const zipBytes = await readInput(command.zip, 'ZIP file');
+
+  const result = await verifyReportAndZip(report, zipBytes);
+  if (!result.ok) {
+    for (const problem of result.problems) io.err(problem.detail);
+    io.err(`Verification failed: ${plural(result.problems.length, 'problem')}.`);
+    return 1;
+  }
+
+  io.out(`Verified ${plural(result.checked, 'document')}. All hashes match.`);
+  io.out('Report digest: ok.');
+  return 0;
+}
+
 /** Run one CLI command and return the exit code. Writes text through `io`. */
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
   let command: CliCommand;
@@ -141,6 +167,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
   }
 
   try {
+    if (command.kind === 'verify') return await runVerify(command, io);
     return await runMerge(command, io);
   } catch (error) {
     if (error instanceof AppError) {

@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openDocx, readPart } from '../../../src/lib/docx/package';
 import { extractText } from '../../../src/lib/docx/text';
@@ -95,6 +96,7 @@ describe('legalmerge CLI', () => {
     expect(report.dataset.fileName).toBe('clients.csv');
     expect(report.dataset.rowCount).toBe(3);
     expect(report.template.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(report.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(report.summary.status).toBe('ok');
     expect(report.summary.documentCount).toBe(3);
     expect(report.summary.unresolvedPlaceholders).toEqual([]);
@@ -253,6 +255,72 @@ describe('legalmerge CLI', () => {
     ]);
     expect(badColumn.code).toBe(1);
     expect(badColumn.err).toContain('"Nope"');
+  });
+
+  it('verifies the report and ZIP, and exits 1 on a mismatch', async () => {
+    const outDir = join(dir, 'out-verify');
+    const reportPath = join(dir, 'verify-report.json');
+    const merged = await run([
+      'merge',
+      '--template',
+      templatePath,
+      '--data',
+      dataPath,
+      '--out',
+      outDir,
+      '--pattern',
+      '{{ClientName}}_{{Index}}',
+      '--report',
+      reportPath,
+    ]);
+    expect(merged.code).toBe(0);
+
+    const names = (await readdir(outDir)).filter((name) => name.endsWith('.docx')).sort();
+    const makeZip = async (override?: { name: string; text: string }) => {
+      const zip = new JSZip();
+      for (const name of names) {
+        const data = override?.name === name ? override.text : await readFile(join(outDir, name));
+        zip.file(name, data);
+      }
+      return zip.generateAsync({ type: 'nodebuffer' });
+    };
+    const zipPath = join(dir, 'documents.zip');
+    await writeFile(zipPath, await makeZip());
+
+    const ok = await run(['verify', '--report', reportPath, '--zip', zipPath]);
+    expect(ok.code).toBe(0);
+    expect(ok.err).toBe('');
+    expect(ok.out).toContain('Verified 3 documents. All hashes match.');
+    expect(ok.out).toContain('Report digest: ok.');
+
+    const changedZipPath = join(dir, 'changed.zip');
+    await writeFile(
+      changedZipPath,
+      await makeZip({ name: 'Priya Shah_1.docx', text: 'not the merged document' }),
+    );
+    const badDoc = await run(['verify', '--report', reportPath, '--zip', changedZipPath]);
+    expect(badDoc.code).toBe(1);
+    expect(badDoc.err).toContain('Hash mismatch for "Priya Shah_1.docx".');
+    expect(badDoc.err).toContain('Verification failed');
+
+    const changedReportPath = join(dir, 'changed-report.json');
+    const changedReport = JSON.parse(await readFile(reportPath, 'utf8'));
+    changedReport.summary.status = 'issues';
+    await writeFile(changedReportPath, JSON.stringify(changedReport));
+    const badReport = await run(['verify', '--report', changedReportPath, '--zip', zipPath]);
+    expect(badReport.code).toBe(1);
+    expect(badReport.err).toContain('The report digest does not match the report.');
+
+    const missingArg = await run(['verify', '--report', reportPath]);
+    expect(missingArg.code).toBe(1);
+    expect(missingArg.err).toContain('Missing --zip');
+    expect(missingArg.err).toContain('Usage:');
+
+    const badJsonPath = join(dir, 'bad.json');
+    await writeFile(badJsonPath, 'not json');
+    const badJson = await run(['verify', '--report', badJsonPath, '--zip', zipPath]);
+    expect(badJson.code).toBe(1);
+    expect(badJson.err).toContain('The report is not valid JSON');
   });
 
   it('rejects a file that is not there', async () => {

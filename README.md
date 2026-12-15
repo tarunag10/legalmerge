@@ -49,7 +49,9 @@ compatibility matrix.
 Known state: the merge engine works for the document body, headers, footers and text boxes,
 including placeholders that Word splits across runs. The merge runs in a Web Worker with progress
 and a Cancel button. Each run also builds a `merge-report.json` with the SHA-256 hash of the
-template, the data, and every output, plus the issues found. Data files are read with Papa Parse
+template, the data, and every output, a digest over the report, plus the issues found. The CLI
+command `legalmerge verify --report merge-report.json --zip documents.zip` checks the digest and
+every document hash. Data files are read with Papa Parse
 (`.csv`, `.tsv`, `.txt`) and SheetJS (`.xlsx`), so quoted commas, a byte order mark, UTF-16 files,
 CRLF line endings and Excel shared strings and number formats all work. Saved templates and saved data files both live in
 IndexedDB, as real file content and as JSON, so a big file no longer hits the small `localStorage`

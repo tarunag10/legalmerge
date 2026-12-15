@@ -2,10 +2,11 @@
 // manifest and compare every output hash, the report and strict mode.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import JSZip from 'jszip';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLI = join(ROOT, 'packages/cli/dist/bin.js');
@@ -77,9 +78,28 @@ for (const pair of cliPairs) {
       throw new Error(`Report fields do not match the golden manifest for ${pair.name}.`);
     }
 
+    const zip = new JSZip();
+    for (const fileName of files) {
+      zip.file(fileName, await readFile(join(out, fileName)));
+    }
+    const zipPath = join(out, 'documents.zip');
+    await writeFile(zipPath, await zip.generateAsync({ type: 'nodebuffer' }));
+    const verified = runCli([
+      'verify',
+      '--report',
+      join(out, 'merge-report.json'),
+      '--zip',
+      zipPath,
+    ]);
+    if (verified.code !== 0 || !verified.stdout.includes(`Verified ${actual.length} document`)) {
+      throw new Error(
+        `CLI verify failed for ${pair.name} (exit ${verified.code}): ${verified.stderr}`,
+      );
+    }
+
     pairCount += 1;
     documentCount += actual.length;
-    console.log(`CLI ${pair.name}: ${actual.length} document(s) match golden hashes.`);
+    console.log(`CLI ${pair.name}: ${actual.length} document(s) match golden hashes and verify.`);
   } finally {
     await rm(out, { recursive: true, force: true });
   }

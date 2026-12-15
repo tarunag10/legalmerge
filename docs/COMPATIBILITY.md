@@ -10,6 +10,7 @@ in [EVALS.md](EVALS.md).
 | Template file       | `.docx` only. `.doc` and PDF files are rejected with a message and the next step.             |
 | Data file           | `.csv`, `.tsv`, `.txt`, `.xlsx` and `.xlsm`. First worksheet only. Legacy `.xls` is rejected. |
 | Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.          |
+| Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.  |
 | Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows. |
 | Placeholders        | `{{Name}}` only. Native Word `MERGEFIELD`, `{{#if}}` and `{{#each}}` are not supported.       |
 | Missing column      | The placeholder stays as written. The report lists it as `UNRESOLVED_PLACEHOLDER`.            |

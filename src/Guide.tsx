@@ -489,7 +489,9 @@ export default function Guide({
                 <div className="guide-tile">
                   <p className="check-title">Merge report (.json)</p>
                   <p className="check-detail" style={{ marginTop: 2 }}>
-                    Holds the settings, the file hashes, the preflight warnings and every issue.
+                    Holds the settings, the file hashes, a digest over the report, the preflight
+                    warnings and every issue. Use the CLI command <code>legalmerge verify</code> to
+                    check a ZIP against it.
                   </p>
                 </div>
               </div>

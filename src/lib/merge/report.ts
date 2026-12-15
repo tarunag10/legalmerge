@@ -34,6 +34,8 @@ export type MergeReport = {
   reportVersion: 1;
   appVersion: string;
   algorithmVersion: number;
+  /** SHA-256 of the canonical report JSON, without `digest` or `signature`. */
+  digest: string;
   /** ISO time, or null when the caller wants a comparable report. */
   generatedAt: string | null;
   template: { fileName: string; bytes: number; sha256: string };
@@ -49,6 +51,8 @@ export type MergeReport = {
     issueCounts: Partial<Record<MergeIssueCode, number>>;
   };
   outputs: MergeReportOutput[];
+  /** Optional future signature over the digest. Never part of the digest input. */
+  signature?: string;
 };
 
 export type MergeReportInput = {
@@ -73,9 +77,7 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 
   // A fresh view guarantees a plain ArrayBuffer, which Web Crypto expects.
   const digest = await subtle.digest('SHA-256', new Uint8Array(bytes));
-  return [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /**
@@ -91,8 +93,40 @@ export async function hashDataset(rows: MergeRow[]): Promise<string> {
   return sha256Hex(new TextEncoder().encode(JSON.stringify(canonical)));
 }
 
-/** Build the report object. Pure: no clock, no I/O. */
-export function buildMergeReport(input: MergeReportInput): MergeReport {
+/** JSON with sorted keys and no whitespace, minus `digest` and `signature` fields. */
+export function canonicalJson(value: unknown): string {
+  const normalize = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(normalize);
+    if (item !== null && typeof item === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const key of Object.keys(item as Record<string, unknown>).sort()) {
+        if (key === 'digest' || key === 'signature') continue;
+        const child = (item as Record<string, unknown>)[key];
+        if (child === undefined) continue;
+        out[key] = normalize(child);
+      }
+      return out;
+    }
+    return item;
+  };
+  return JSON.stringify(normalize(value));
+}
+
+/** SHA-256 of the canonical report JSON, so a change to any field changes the digest. */
+export async function computeReportDigest(report: unknown): Promise<string> {
+  return sha256Hex(new TextEncoder().encode(canonicalJson(report)));
+}
+
+/** True when the report has a `digest` that matches its other fields. */
+export async function hasValidReportDigest(report: unknown): Promise<boolean> {
+  if (report === null || typeof report !== 'object' || Array.isArray(report)) return false;
+  const digest = (report as { digest?: unknown }).digest;
+  if (typeof digest !== 'string') return false;
+  return digest === (await computeReportDigest(report));
+}
+
+/** Build the report object and add its digest. No clock, no I/O. */
+export async function buildMergeReport(input: MergeReportInput): Promise<MergeReport> {
   const issueCounts: Partial<Record<MergeIssueCode, number>> = {};
   const unresolved = new Set<string>();
   let documentsWithIssues = 0;
@@ -108,7 +142,7 @@ export function buildMergeReport(input: MergeReportInput): MergeReport {
     }
   }
 
-  return {
+  const body: Omit<MergeReport, 'digest' | 'signature'> = {
     reportVersion: 1,
     appVersion: APP_VERSION,
     algorithmVersion: ALGORITHM_VERSION,
@@ -126,6 +160,8 @@ export function buildMergeReport(input: MergeReportInput): MergeReport {
     },
     outputs: input.outputs,
   };
+  const digest = await computeReportDigest(body);
+  return { ...body, digest };
 }
 
 /** Stable file body: two-space JSON with a final newline. */

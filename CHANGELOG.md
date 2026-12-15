@@ -7,6 +7,14 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `merge-report.json` now has a `digest`: SHA-256 over the sorted-key, no-whitespace report JSON,
+  without `digest` or `signature` fields. A change to any report field changes the digest.
+- `legalmerge verify --report <file.json> --zip <file.zip>` checks the report digest and every
+  document size and SHA-256 hash in the ZIP. It exits 1 on a mismatch, a missing file, an extra
+  file, an invalid report or an unsafe ZIP.
+
 ## [0.1.0] - 2026-12-15
 
 First release.

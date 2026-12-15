@@ -149,6 +149,24 @@ You can also use `npm run cli -- merge ...`.
 | `--strict`               | Write the documents and report, then exit 1 if any placeholder has no column.                                                                                                                                                       |
 | `--report [file]`        | Write the report. A bare flag writes `<out>/merge-report.json`; a path writes there; no flag writes no report.                                                                                                                      |
 
+To check a batch later, run:
+
+```bash
+node packages/cli/dist/bin.js verify --report out/plain-letter/merge-report.json --zip documents.zip
+```
+
+| Verify option      | Meaning                                    |
+| ------------------ | ------------------------------------------ |
+| `--report <file>`  | The report to check. Required.             |
+| `--zip <file.zip>` | A ZIP with the merged documents. Required. |
+
+`verify` checks the report digest first. Then it checks that every report output is in the ZIP,
+that its byte size and SHA-256 hash match, and that the ZIP has no file that is not in the
+report (except `merge-report.json`). It prints `Verified N documents. All hashes match.` and
+exits 0 when all checks pass. It prints each problem to standard error and exits 1 on a mismatch,
+a missing file, an extra file, an invalid report or an unsafe ZIP. The ZIP limit is 20,000 files
+and 200 MB total uncompressed size. Only `reportVersion` 1 is supported.
+
 Exit codes: `0` on success, including a run with unresolved placeholders when `--strict` is not
 set. `1` on a usage error, a bad input, a blocked preflight check, `--missing error` with a missing
 column, or `--strict` with unresolved placeholders. Errors go to standard error and show the
@@ -201,7 +219,8 @@ the browser download and the CLI.
       "sha256": "25609e...",
       "issues": []
     }
-  ]
+  ],
+  "digest": "4c1d..."
 }
 ```
 
@@ -223,6 +242,8 @@ the browser download and the CLI.
 | `summary.issueCounts`                  | Count of each issue code across all documents.                                                                                                                                                                                                                                |
 | `outputs[]`                            | One entry per row, in row order: `fileName`, `bytes`, `sha256`, and `issues`.                                                                                                                                                                                                 |
 | `outputs[].issues[]`                   | `code`, `part` (for example `word/document.xml`), optional `placeholder`, optional `detail`.                                                                                                                                                                                  |
+| `digest`                               | SHA-256 over the report as sorted-key JSON with no whitespace, without `digest` or `signature` fields. Any change to a field changes the digest. Check it with `legalmerge verify`.                                                                                           |
+| `signature`                            | Optional. Not written today. If present, it is left out of the digest input.                                                                                                                                                                                                  |
 
 Issue codes:
 
@@ -239,6 +260,20 @@ code you do not accept.
 The web app always merges with missing values kept (`missing: keep`) and downloads the report from
 the results step. The report is also written to `<out>/merge-report.json` by the CLI with
 `--report`.
+
+## Checking a report and ZIP
+
+`legalmerge verify` recomputes the report digest and the SHA-256 hash of every output in the
+ZIP. Use it in CI after the download step, or in a script on an archive:
+
+```bash
+legalmerge verify --report merge-report.json --zip documents.zip
+```
+
+You can also run `npm run cli -- verify --report ... --zip ...`. To make a ZIP from a CLI output
+directory, zip the `.docx` files only. A ZIP with the report file inside is also accepted; the
+report file itself is not hashed. To check a tampered file or report, change one byte or one
+field, then run `verify` and look for exit code 1.
 
 ## Diffing two runs
 
