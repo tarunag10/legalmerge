@@ -1,12 +1,29 @@
 import type { ReactNode } from 'react';
+import { themeToggleLabel, type ResolvedTheme, type ThemePreference } from './lib/theme';
 
 type GuideProps = {
   onNavigate: (page: 'home' | 'guide') => void;
-  darkMode?: boolean;
-  onToggleDarkMode?: () => void;
+  theme?: ThemePreference;
+  resolvedTheme?: ResolvedTheme;
+  onCycleTheme?: () => void;
 };
 
-function Icon({ name, size = 16 }: { name: 'arrow-left' | 'arrow-right' | 'sun' | 'moon' | 'shield' | 'doc' | 'table' | 'spark'; size?: number }) {
+function Icon({
+  name,
+  size = 16,
+}: {
+  name:
+    | 'arrow-left'
+    | 'arrow-right'
+    | 'sun'
+    | 'moon'
+    | 'monitor'
+    | 'shield'
+    | 'doc'
+    | 'table'
+    | 'spark';
+  size?: number;
+}) {
   const paths: Record<string, ReactNode> = {
     'arrow-left': <path d="M19.5 12h-15m0 0 6-6m-6 6 6 6" />,
     'arrow-right': <path d="M4.5 12h15m0 0-6-6m6 6-6 6" />,
@@ -17,6 +34,12 @@ function Icon({ name, size = 16 }: { name: 'arrow-left' | 'arrow-right' | 'sun' 
       </>
     ),
     moon: <path d="M20.5 14.8A9 9 0 0 1 9.2 3.5a9 9 0 1 0 11.3 11.3Z" />,
+    monitor: (
+      <>
+        <rect x="3.5" y="4.5" width="17" height="12" rx="2" />
+        <path d="M9 20h6M12 16.5V20" />
+      </>
+    ),
     shield: (
       <>
         <path d="M12 3 19 5.8v5.7c0 4.2-2.9 7.5-7 9.5-4.1-2-7-5.3-7-9.5V5.8z" />
@@ -96,7 +119,12 @@ const FAQ = [
   },
 ];
 
-export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideProps) {
+export default function Guide({
+  onNavigate,
+  theme = 'system',
+  resolvedTheme = 'light',
+  onCycleTheme,
+}: GuideProps) {
   const goHome = () => {
     onNavigate('home');
     window.scrollTo(0, 0);
@@ -104,6 +132,9 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
 
   return (
     <div className="shell theme-fade">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
       <div className="backdrop" aria-hidden="true">
         <span className="aurora aurora-a" />
         <span className="aurora aurora-b" />
@@ -113,7 +144,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
 
       <header className="nav">
         <div className="container nav-inner">
-          <button className="brand" onClick={goHome}>
+          <button type="button" className="brand" onClick={goHome}>
             <span className="brand-mark">
               <Icon name="shield" size={16} />
             </span>
@@ -121,24 +152,28 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
             <span className="brand-tag">Guide</span>
           </button>
           <div className="nav-links">
-            {onToggleDarkMode && (
+            {onCycleTheme && (
               <button
+                type="button"
                 className="icon-btn"
-                onClick={onToggleDarkMode}
-                title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                onClick={onCycleTheme}
+                title={themeToggleLabel(theme, resolvedTheme)}
+                aria-label={themeToggleLabel(theme, resolvedTheme)}
               >
-                <Icon name={darkMode ? 'sun' : 'moon'} size={17} />
+                <Icon
+                  name={theme === 'system' ? 'monitor' : theme === 'dark' ? 'moon' : 'sun'}
+                  size={17}
+                />
               </button>
             )}
-            <button className="btn btn-primary btn-sm" onClick={goHome}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={goHome}>
               Open the app
             </button>
           </div>
         </div>
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <section className="container">
           <div className="hero reveal" style={{ textAlign: 'left', maxWidth: 720 }}>
             <p className="eyebrow">
@@ -157,7 +192,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
 
         <div className="container" style={{ paddingBottom: 12 }}>
           <nav className="card reveal guide-toc" aria-label="On this page">
-            {SECTIONS.map(section => (
+            {SECTIONS.map((section) => (
               <a key={section.id} href={`#${section.id}`} className="toc-link">
                 <span className="toc-number">{section.n}</span>
                 {section.title}
@@ -269,9 +304,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
 
               <h3>Rules</h3>
               <ul>
-                <li>
-                  The name must match the column header exactly. Case does not matter.
-                </li>
+                <li>The name must match the column header exactly. Case does not matter.</li>
                 <li>Always use two braces. One brace does nothing.</li>
                 <li>{'{{Client Name}}'} with a space works. The whole name is compared.</li>
                 <li>You can use the same placeholder many times in one document.</li>
@@ -279,13 +312,9 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
 
               <h3>Add the file</h3>
               <ol>
-                <li>
-                  Drop the .docx on the upload area, or click it to choose a file.
-                </li>
+                <li>Drop the .docx on the upload area, or click it to choose a file.</li>
                 <li>Change the template name if you want a clearer label.</li>
-                <li>
-                  The placeholder note is optional. It is only a reminder for you.
-                </li>
+                <li>The placeholder note is optional. It is only a reminder for you.</li>
                 <li>
                   Choose <strong>Save template</strong>. The file is stored in this browser.
                 </li>
@@ -511,9 +540,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
 
               <h3>2. Data (clients.csv)</h3>
               <div className="code-block">
-                <p className="tok-ok">
-                  ClientName,CaseNumber,Date,Address,Subject,RetainerAmount
-                </p>
+                <p className="tok-ok">ClientName,CaseNumber,Date,Address,Subject,RetainerAmount</p>
                 <p>John Doe,2024-001,March 15 2024,123 Main St,Property Dispute,$5,000</p>
                 <p>Jane Smith,2024-002,March 20 2024,456 Oak Ave,Contract Review,$3,500</p>
               </div>
@@ -555,7 +582,7 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
                 </div>
               </div>
               <div className="guide-faq">
-                {FAQ.map(item => (
+                {FAQ.map((item) => (
                   <details key={item.q} className="faq">
                     <summary>
                       <span>{item.q}</span>
@@ -570,26 +597,28 @@ export default function Guide({ onNavigate, darkMode, onToggleDarkMode }: GuideP
             </section>
 
             <div className="guide-cta">
-              <button className="btn btn-primary btn-lg" onClick={goHome}>
+              <button type="button" className="btn btn-primary btn-lg" onClick={goHome}>
                 Open LegalMerge
                 <Icon name="arrow-right" size={15} />
               </button>
             </div>
           </div>
-
-          <footer className="footer">
-            <p style={{ margin: 0 }}>
-              LegalMerge · Files stay in your browser · Created by Tarun Agarwal
-            </p>
-            <button className="nav-link" onClick={goHome} style={{ marginTop: 10 }}>
-              <span className="inline-flex items-center gap-1.5">
-                <Icon name="arrow-left" size={13} />
-                Back to the app
-              </span>
-            </button>
-          </footer>
         </div>
       </main>
+
+      <footer className="footer">
+        <div className="container">
+          <p style={{ margin: 0 }}>
+            LegalMerge · Files stay in your browser · Created by Tarun Agarwal
+          </p>
+          <button type="button" className="nav-link" onClick={goHome} style={{ marginTop: 10 }}>
+            <span className="inline-flex items-center gap-1.5">
+              <Icon name="arrow-left" size={13} />
+              Back to the app
+            </span>
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }

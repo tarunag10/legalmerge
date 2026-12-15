@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import JSZip from 'jszip';
+import { Dialog } from './components/Dialog';
 import { toUserMessage } from './lib/errors';
+import { themeToggleLabel, type ResolvedTheme, type ThemePreference } from './lib/theme';
 import { detectPlaceholders } from './lib/docx/validate';
 import type { MergeIssue } from './lib/docx/merge';
 import { DEFAULT_FILE_NAME_PATTERN, MergeCancelled } from './lib/merge/engine';
@@ -116,6 +118,7 @@ type IconName =
   | 'archive'
   | 'sun'
   | 'moon'
+  | 'monitor'
   | 'sliders'
   | 'x'
   | 'lock'
@@ -174,6 +177,12 @@ const ICONS: Record<IconName, ReactNode> = {
     </>
   ),
   moon: <path d="M20.5 14.8A9 9 0 0 1 9.2 3.5a9 9 0 1 0 11.3 11.3Z" />,
+  monitor: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="12" rx="2" />
+      <path d="M9 20h6M12 16.5V20" />
+    </>
+  ),
   sliders: (
     <>
       <path d="M4 7.5h8M16.5 7.5H20M4 16.5h3.5M12 16.5h8" />
@@ -270,12 +279,14 @@ function formatDate(timestamp: number): string {
 
 export default function App({
   onNavigate,
-  darkMode,
-  onToggleDarkMode,
+  theme = 'system',
+  resolvedTheme = 'light',
+  onCycleTheme,
 }: {
   onNavigate: (page: 'home' | 'guide') => void;
-  darkMode?: boolean;
-  onToggleDarkMode?: () => void;
+  theme?: ThemePreference;
+  resolvedTheme?: ResolvedTheme;
+  onCycleTheme?: () => void;
 }) {
   // State
   const [step, setStep] = useState(1);
@@ -334,7 +345,26 @@ export default function App({
       return false;
     }
   });
-  const isDarkMode = darkMode ?? false;
+  const [announcement, setAnnouncement] = useState('');
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const previousStepRef = useRef(step);
+  const confirmDeleteRef = useRef<HTMLButtonElement>(null);
+  const deleteAllButtonRef = useRef<HTMLButtonElement>(null);
+  const touchedConfirm = useRef(false);
+
+  // Move focus to the new step heading, so keyboard users start at the top of the step.
+  useEffect(() => {
+    if (previousStepRef.current === step) return;
+    previousStepRef.current = step;
+    stepHeadingRef.current?.focus();
+  }, [step]);
+
+  // The delete-all button swaps for a Cancel and Delete pair. Keep focus inside that pair.
+  useEffect(() => {
+    if (!settingsOpen || !touchedConfirm.current) return;
+    touchedConfirm.current = false;
+    (confirmDeleteAll ? confirmDeleteRef : deleteAllButtonRef).current?.focus();
+  }, [confirmDeleteAll, settingsOpen]);
 
   // Load saved work on mount. Templates and data files both live in IndexedDB.
   useEffect(() => {
@@ -408,7 +438,7 @@ export default function App({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // A dialog is open, so the page shortcuts stay out of the way.
-      if (pendingDelete || settingsOpen) return;
+      if (pendingDelete || settingsOpen || editingTemplateId) return;
       if (e.ctrlKey || e.metaKey) {
         switch (e.key) {
           case '1':
@@ -429,7 +459,7 @@ export default function App({
             break;
           case 'd':
             e.preventDefault();
-            onToggleDarkMode?.();
+            onCycleTheme?.();
             break;
           case 'Enter':
             e.preventDefault();
@@ -442,21 +472,16 @@ export default function App({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [templateId, dataFileId, step, onNavigate, onToggleDarkMode, pendingDelete, settingsOpen]);
-
-  // Escape closes any open dialog, wherever the focus sits.
-  useEffect(() => {
-    if (!editingTemplateId && !pendingDelete && !settingsOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setEditingTemplateId(null);
-      setPendingDelete(null);
-      setSettingsOpen(false);
-      setConfirmDeleteAll(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [editingTemplateId, pendingDelete, settingsOpen]);
+  }, [
+    templateId,
+    dataFileId,
+    step,
+    onNavigate,
+    onCycleTheme,
+    pendingDelete,
+    settingsOpen,
+    editingTemplateId,
+  ]);
 
   // Handlers
   const loadTemplateFile = useCallback(async (f: File) => {
@@ -472,6 +497,11 @@ export default function App({
       const detected = await detectPlaceholders(new Uint8Array(await f.arrayBuffer()));
       setDetectedPlaceholders(detected);
       if (detected.length > 0) setPlaceholders(detected.join(', '));
+      setAnnouncement(
+        detected.length > 0
+          ? `${detected.length} placeholder${detected.length === 1 ? '' : 's'} found.`
+          : 'No placeholders found.',
+      );
     } catch (error) {
       setFile(null);
       setDetectedPlaceholders([]);
@@ -563,6 +593,35 @@ export default function App({
     setTemplateName('');
     setPlaceholders('');
     setDetectedPlaceholders([]);
+    // The Save button goes away, so put focus back at the top of the step.
+    stepHeadingRef.current?.focus();
+  };
+
+  const closeEditDialog = () => {
+    setEditingTemplateId(null);
+    setEditName('');
+    setEditPlaceholders('');
+  };
+
+  const openSettings = () => {
+    touchedConfirm.current = false;
+    setSettingsOpen(true);
+  };
+
+  const closeSettings = () => {
+    touchedConfirm.current = false;
+    setSettingsOpen(false);
+    setConfirmDeleteAll(false);
+  };
+
+  const showDeleteConfirm = () => {
+    touchedConfirm.current = true;
+    setConfirmDeleteAll(true);
+  };
+
+  const cancelDeleteConfirm = () => {
+    touchedConfirm.current = true;
+    setConfirmDeleteAll(false);
   };
 
   const handleEditTemplate = (id: string) => {
@@ -597,9 +656,7 @@ export default function App({
     }
 
     setTemplates(templates.map((t) => (t.id === editingTemplateId ? updated : t)));
-    setEditingTemplateId(null);
-    setEditName('');
-    setEditPlaceholders('');
+    closeEditDialog();
   };
 
   const requestDeleteTemplate = (id: string) => {
@@ -709,6 +766,7 @@ export default function App({
     setDocs([]);
     setPreflight(null);
     setMergeReport(null);
+    touchedConfirm.current = false;
     setEditingTemplateId(null);
     setSettingsOpen(false);
     setConfirmDeleteAll(false);
@@ -777,6 +835,8 @@ export default function App({
 
     setDataFiles([newDataFile, ...dataFiles]);
     setParsedData(null);
+    // The Save button goes away, so put focus back at the top of the step.
+    stepHeadingRef.current?.focus();
   };
 
   const handleLoadSample = async () => {
@@ -834,6 +894,7 @@ export default function App({
       setResultSearch('');
       setOpenPreview(null);
       setStep(3);
+      setAnnouncement('Sample project loaded.');
     } catch (error) {
       setMergeError(toUserMessage(error));
     } finally {
@@ -913,6 +974,11 @@ export default function App({
       setMergeReport(result.report);
       setIsFirstRun(false);
       setStep(4);
+      setAnnouncement(
+        `Merge complete. ${result.outputs.length} document${
+          result.outputs.length === 1 ? '' : 's'
+        } ready.`,
+      );
     } catch (error) {
       if (error instanceof MergeCancelled) {
         setMergeError('The merge was cancelled. No files were made.');
@@ -940,6 +1006,15 @@ export default function App({
     : docs;
   const warnCount = preflight?.checks.filter((check) => check.status === 'warn').length ?? 0;
   const blocking = preflight?.checks.find((check) => check.status === 'block') ?? null;
+  const preflightAnnouncement = preflight
+    ? preflight.status === 'ok'
+      ? `Preflight ready. ${preflight.rowCount} document${preflight.rowCount === 1 ? '' : 's'}.`
+      : preflight.status === 'warn'
+        ? `Preflight has ${warnCount} warning${warnCount === 1 ? '' : 's'}.`
+        : 'Preflight found a problem that blocks the merge.'
+    : preflightError
+      ? ''
+      : 'Checking the template and the rows.';
   const blockedReason = preflight ? blockReason(preflight) : null;
   const selectedTemplate = templates.find((t) => t.id === templateId) ?? null;
   const selectedData = dataFiles.find((f) => f.id === dataFileId) ?? null;
@@ -994,6 +1069,9 @@ export default function App({
 
   return (
     <div className="shell theme-fade">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
       <div className="backdrop" aria-hidden="true">
         <span className="aurora aurora-a" />
         <span className="aurora aurora-b" />
@@ -1011,23 +1089,28 @@ export default function App({
             <span className="brand-tag">Local</span>
           </div>
           <div className="nav-links">
-            <button className="nav-link" onClick={() => onNavigate('guide')}>
+            <button type="button" className="nav-link" onClick={() => onNavigate('guide')}>
               Guide
             </button>
             <span className="nav-divider" aria-hidden="true" />
-            {onToggleDarkMode && (
+            {onCycleTheme && (
               <button
+                type="button"
                 className="icon-btn"
-                onClick={onToggleDarkMode}
-                title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                onClick={onCycleTheme}
+                title={themeToggleLabel(theme, resolvedTheme)}
+                aria-label={themeToggleLabel(theme, resolvedTheme)}
               >
-                <Icon name={isDarkMode ? 'sun' : 'moon'} size={17} />
+                <Icon
+                  name={theme === 'system' ? 'monitor' : theme === 'dark' ? 'moon' : 'sun'}
+                  size={17}
+                />
               </button>
             )}
             <button
+              type="button"
               className="icon-btn"
-              onClick={() => setSettingsOpen(true)}
+              onClick={openSettings}
               title="Settings"
               aria-label="Settings"
             >
@@ -1037,7 +1120,10 @@ export default function App({
         </div>
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
+        <p className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </p>
         {step < 4 && (
           <>
             <section className="container">
@@ -1170,7 +1256,9 @@ export default function App({
               <div>
                 <div className="card-head">
                   <div>
-                    <h2 className="section-title">Pick a template</h2>
+                    <h2 className="section-title" ref={stepHeadingRef} tabIndex={-1}>
+                      Pick a template
+                    </h2>
                     <p className="section-sub">
                       A Word file with placeholders like {'{{ClientName}}'}.
                     </p>
@@ -1191,7 +1279,7 @@ export default function App({
                         type="file"
                         accept=".docx"
                         onChange={handleFileSelect}
-                        className="hidden"
+                        className="sr-only"
                         id="docx"
                       />
                       <label htmlFor="docx">
@@ -1207,7 +1295,11 @@ export default function App({
                       </label>
                     </div>
 
-                    {isDetecting && <p className="field-hint">Reading placeholders…</p>}
+                    {isDetecting && (
+                      <p className="field-hint" role="status">
+                        Reading placeholders…
+                      </p>
+                    )}
 
                     {file && (
                       <div className="panel stack-sm" style={{ padding: 18 }}>
@@ -1390,7 +1482,7 @@ export default function App({
 
                 <div
                   className="card-actions flex flex-wrap items-center justify-between gap-3"
-                  style={{ marginTop: 26, paddingTop: 20, borderTop: '1px solid var(--line)' }}
+                  style={{ marginTop: 26, paddingTop: 20, borderTop: '1px solid var(--border)' }}
                 >
                   <p className="field-hint" style={{ margin: 0 }}>
                     {selectedTemplate
@@ -1415,7 +1507,9 @@ export default function App({
               <div>
                 <div className="card-head">
                   <div>
-                    <h2 className="section-title">Add your data</h2>
+                    <h2 className="section-title" ref={stepHeadingRef} tabIndex={-1}>
+                      Add your data
+                    </h2>
                     <p className="section-sub">
                       A CSV, TSV or Excel file with one row per document.
                     </p>
@@ -1436,7 +1530,7 @@ export default function App({
                         type="file"
                         accept=".csv,.tsv,.txt,.xlsx"
                         onChange={handleFileUpload}
-                        className="hidden"
+                        className="sr-only"
                         id="csv"
                       />
                       <label htmlFor="csv">
@@ -1599,7 +1693,7 @@ export default function App({
 
                 <div
                   className="card-actions flex flex-wrap items-center justify-between gap-3"
-                  style={{ marginTop: 26, paddingTop: 20, borderTop: '1px solid var(--line)' }}
+                  style={{ marginTop: 26, paddingTop: 20, borderTop: '1px solid var(--border)' }}
                 >
                   <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>
                     <Icon name="arrow-left" size={15} />
@@ -1621,9 +1715,14 @@ export default function App({
             {/* ---------------------------------------------- Step 3 */}
             {step === 3 && (
               <div>
+                <p className="sr-only" role="status" aria-live="polite">
+                  {preflightAnnouncement}
+                </p>
                 <div className="card-head">
                   <div>
-                    <h2 className="section-title">Review and generate</h2>
+                    <h2 className="section-title" ref={stepHeadingRef} tabIndex={-1}>
+                      Review and generate
+                    </h2>
                     <p className="section-sub">Check the pair, then make the batch.</p>
                   </div>
                   <span className="status-pill status-idle">
@@ -1843,7 +1942,14 @@ export default function App({
                         rows
                       </span>
                     </div>
-                    <div className="table-scroll">
+                    {/* The preview table scrolls sideways, so it needs a tab stop for keyboards. */}
+                    <div
+                      className="table-scroll"
+                      role="region"
+                      aria-label="Data preview table"
+                      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                      tabIndex={0}
+                    >
                       <table className="data-table">
                         <thead>
                           <tr>
@@ -1872,7 +1978,11 @@ export default function App({
                         </tbody>
                       </table>
                     </div>
-                    <div className="stats-row" aria-label="Empty cells for each column">
+                    <div
+                      className="stats-row"
+                      role="group"
+                      aria-label="Empty cells for each column"
+                    >
                       {columnStats(preview.rows, preview.columns).map((stat) => (
                         <span
                           key={stat.column}
@@ -1988,7 +2098,9 @@ export default function App({
               <div>
                 <div className="card-head">
                   <div>
-                    <h2 className="section-title">Your documents</h2>
+                    <h1 className="section-title" ref={stepHeadingRef} tabIndex={-1}>
+                      Your documents
+                    </h1>
                     <p className="section-sub">
                       {docs.length} document{docs.length === 1 ? '' : 's'} ready
                       {mergeReport
@@ -2115,6 +2227,7 @@ export default function App({
                               setOpenPreview(openPreview === d.fileName ? null : d.fileName)
                             }
                             aria-expanded={openPreview === d.fileName}
+                            aria-controls={`doc-text-${d.rowNumber}`}
                           >
                             {openPreview === d.fileName ? 'Hide text' : 'Show text'}
                           </button>
@@ -2129,9 +2242,13 @@ export default function App({
                         </div>
                       </div>
                       {openPreview === d.fileName && (
-                        <pre className="doc-text">
-                          {d.text || 'This document has no text in the body.'}
-                        </pre>
+                        <>
+                          {/* The text box scrolls, so it needs a tab stop for keyboards. */}
+                          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                          <pre className="doc-text" id={`doc-text-${d.rowNumber}`} tabIndex={0}>
+                            {d.text || 'This document has no text in the body.'}
+                          </pre>
+                        </>
                       )}
                     </div>
                   ))}
@@ -2139,7 +2256,7 @@ export default function App({
 
                 <div
                   className="card-actions flex flex-wrap items-center justify-between gap-3"
-                  style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--line)' }}
+                  style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--border)' }}
                 >
                   <p className="field-hint" style={{ margin: 0 }}>
                     Files are made on this device. Nothing is uploaded.
@@ -2164,230 +2281,197 @@ export default function App({
               </div>
             )}
           </div>
-
-          <footer className="footer">
-            <div className="shortcuts">
-              <span className="flex items-center gap-1.5">
-                <span className="kbd">Ctrl</span>
-                <span className="kbd">1</span>
-                <span className="kbd">2</span>
-                <span className="kbd">3</span>
-                <span>switch step</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="kbd">Ctrl</span>
-                <span className="kbd">G</span>
-                <span>guide</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="kbd">Ctrl</span>
-                <span className="kbd">D</span>
-                <span>theme</span>
-              </span>
-            </div>
-            <p style={{ margin: 0 }}>
-              LegalMerge · Files stay in your browser · Created by Tarun Agarwal
-            </p>
-          </footer>
         </div>
       </main>
 
-      {editingTemplateId && (
-        <div className="scrim">
-          <button
-            type="button"
-            className="scrim-backdrop"
-            aria-label="Close the dialog"
-            tabIndex={-1}
-            onClick={() => setEditingTemplateId(null)}
-          />
-          <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title">
-            <h3 id="edit-title" className="dialog-title">
-              Edit template
-            </h3>
-            <p className="dialog-text">Change the name or the placeholder note.</p>
-            <div className="stack-sm" style={{ marginBottom: 20 }}>
-              <label className="label" htmlFor="edit-name">
-                Template name
-              </label>
-              <input
-                id="edit-name"
-                type="text"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="field"
-                placeholder="Engagement letter"
-              />
-              <label className="label" htmlFor="edit-placeholders">
-                Placeholders
-              </label>
-              <input
-                id="edit-placeholders"
-                type="text"
-                value={editPlaceholders}
-                onChange={(e) => setEditPlaceholders(e.target.value)}
-                className="field"
-                placeholder="ClientName, CaseNumber"
-              />
-            </div>
-            <div className="btn-group">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ flex: 1 }}
-                onClick={() => {
-                  setEditingTemplateId(null);
-                  setEditName('');
-                  setEditPlaceholders('');
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ flex: 1 }}
-                onClick={handleSaveEdit}
-                disabled={!editName.trim()}
-              >
-                Save changes
-              </button>
-            </div>
+      <footer className="footer">
+        <div className="container">
+          <div className="shortcuts">
+            <span className="flex items-center gap-1.5">
+              <span className="kbd">Ctrl</span>
+              <span className="kbd">1</span>
+              <span className="kbd">2</span>
+              <span className="kbd">3</span>
+              <span>switch step</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="kbd">Ctrl</span>
+              <span className="kbd">G</span>
+              <span>guide</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="kbd">Ctrl</span>
+              <span className="kbd">D</span>
+              <span>theme</span>
+            </span>
           </div>
+          <p style={{ margin: 0 }}>
+            LegalMerge · Files stay in your browser · Created by Tarun Agarwal
+          </p>
         </div>
+      </footer>
+
+      {editingTemplateId && (
+        <Dialog titleId="edit-title" onClose={closeEditDialog}>
+          <h2 id="edit-title" className="dialog-title">
+            Edit template
+          </h2>
+          <p className="dialog-text">Change the name or the placeholder note.</p>
+          <div className="stack-sm" style={{ marginBottom: 20 }}>
+            <label className="label" htmlFor="edit-name">
+              Template name
+            </label>
+            <input
+              id="edit-name"
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="field"
+              placeholder="Engagement letter"
+            />
+            <label className="label" htmlFor="edit-placeholders">
+              Placeholders
+            </label>
+            <input
+              id="edit-placeholders"
+              type="text"
+              value={editPlaceholders}
+              onChange={(e) => setEditPlaceholders(e.target.value)}
+              className="field"
+              placeholder="ClientName, CaseNumber"
+            />
+          </div>
+          <div className="btn-group">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ flex: 1 }}
+              onClick={closeEditDialog}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ flex: 1 }}
+              onClick={handleSaveEdit}
+              disabled={!editName.trim()}
+            >
+              Save changes
+            </button>
+          </div>
+        </Dialog>
       )}
 
       {pendingDelete && (
-        <div className="scrim">
-          <button
-            type="button"
-            className="scrim-backdrop"
-            aria-label="Close the dialog"
-            tabIndex={-1}
-            onClick={() => setPendingDelete(null)}
-          />
-          <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title">
-            <h3 id="delete-title" className="dialog-title">
-              Delete this {pendingDelete.kind === 'template' ? 'template' : 'data file'}?
-            </h3>
-            <p className="dialog-text">
-              “{pendingDelete.name}” is removed from this browser. You can undo for 5 seconds.
-            </p>
-            <div className="btn-group">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ flex: 1 }}
-                onClick={() => setPendingDelete(null)}
-              >
-                Keep it
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                style={{ flex: 1 }}
-                onClick={confirmDelete}
-              >
-                Delete
-              </button>
-            </div>
+        <Dialog titleId="delete-title" onClose={() => setPendingDelete(null)}>
+          <h2 id="delete-title" className="dialog-title">
+            Delete this {pendingDelete.kind === 'template' ? 'template' : 'data file'}?
+          </h2>
+          <p className="dialog-text">
+            “{pendingDelete.name}” is removed from this browser. You can undo for 5 seconds.
+          </p>
+          <div className="btn-group">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ flex: 1 }}
+              onClick={() => setPendingDelete(null)}
+            >
+              Keep it
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              style={{ flex: 1 }}
+              onClick={confirmDelete}
+            >
+              Delete
+            </button>
           </div>
-        </div>
+        </Dialog>
       )}
 
       {settingsOpen && (
-        <div className="scrim">
-          <button
-            type="button"
-            className="scrim-backdrop"
-            aria-label="Close the dialog"
-            tabIndex={-1}
-            onClick={() => {
-              setSettingsOpen(false);
-              setConfirmDeleteAll(false);
-            }}
-          />
-          <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-            <div className="flex items-start justify-between gap-3">
-              <h3 id="settings-title" className="dialog-title">
-                Settings
-              </h3>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  setConfirmDeleteAll(false);
-                }}
-                aria-label="Close settings"
-              >
-                <Icon name="x" size={15} />
-              </button>
-            </div>
-            <p className="dialog-text" style={{ marginBottom: 18 }}>
-              Everything stays on this device. These settings only change how this browser keeps
-              your files.
-            </p>
-
-            <div
-              className="flex items-start justify-between gap-4"
-              style={{ paddingBottom: 18, borderBottom: '1px solid var(--line)' }}
+        <Dialog titleId="settings-title" onClose={closeSettings}>
+          <div className="flex items-start justify-between gap-3">
+            <h2 id="settings-title" className="dialog-title">
+              Settings
+            </h2>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={closeSettings}
+              aria-label="Close settings"
             >
-              <div>
-                <p className="check-title">Session only</p>
-                <p className="check-detail" style={{ marginTop: 2 }}>
-                  Keep new saves in this tab. A reload clears them.
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={sessionOnly}
-                aria-label="Session only"
-                className="switch"
-                onClick={() => toggleSessionOnly(!sessionOnly)}
-              >
-                <span className="switch-knob" />
-              </button>
-            </div>
+              <Icon name="x" size={15} />
+            </button>
+          </div>
+          <p className="dialog-text" style={{ marginBottom: 18 }}>
+            Everything stays on this device. These settings only change how this browser keeps your
+            files.
+          </p>
 
-            <div style={{ paddingTop: 18 }}>
-              <p className="check-title">Delete all data</p>
-              <p className="check-detail" style={{ margin: '2px 0 12px' }}>
-                Remove every saved template and data file from this browser. This cannot be undone.
+          <div
+            className="flex items-start justify-between gap-4"
+            style={{ paddingBottom: 18, borderBottom: '1px solid var(--border)' }}
+          >
+            <div>
+              <p className="check-title">Session only</p>
+              <p className="check-detail" style={{ marginTop: 2 }}>
+                Keep new saves in this tab. A reload clears them.
               </p>
-              {confirmDeleteAll ? (
-                <div className="btn-group">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ flex: 1 }}
-                    onClick={() => setConfirmDeleteAll(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    style={{ flex: 1 }}
-                    onClick={deleteAllData}
-                  >
-                    Delete everything
-                  </button>
-                </div>
-              ) : (
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={sessionOnly}
+              aria-label="Session only"
+              className="switch"
+              onClick={() => toggleSessionOnly(!sessionOnly)}
+            >
+              <span className="switch-knob" />
+            </button>
+          </div>
+
+          <div style={{ paddingTop: 18 }}>
+            <p className="check-title">Delete all data</p>
+            <p className="check-detail" style={{ margin: '2px 0 12px' }}>
+              Remove every saved template and data file from this browser. This cannot be undone.
+            </p>
+            {confirmDeleteAll ? (
+              <div className="btn-group">
+                <button
+                  ref={confirmDeleteRef}
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ flex: 1 }}
+                  onClick={cancelDeleteConfirm}
+                >
+                  Cancel
+                </button>
                 <button
                   type="button"
-                  className="btn btn-danger-soft btn-block"
-                  onClick={() => setConfirmDeleteAll(true)}
+                  className="btn btn-danger"
+                  style={{ flex: 1 }}
+                  onClick={deleteAllData}
                 >
-                  <Icon name="trash" size={14} />
-                  Delete all data
+                  Delete everything
                 </button>
-              )}
-            </div>
+              </div>
+            ) : (
+              <button
+                ref={deleteAllButtonRef}
+                type="button"
+                className="btn btn-danger-soft btn-block"
+                onClick={showDeleteConfirm}
+              >
+                <Icon name="trash" size={14} />
+                Delete all data
+              </button>
+            )}
           </div>
-        </div>
+        </Dialog>
       )}
 
       {undoToast && (

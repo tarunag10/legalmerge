@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -14,11 +14,20 @@
     <script>
       // Set the theme before the first paint, so there is no flash.
       (function () {
-        var stored = localStorage.getItem('legalmerge_darkmode');
+        var theme = 'system';
+        try {
+          var stored = localStorage.getItem('legalmerge_theme');
+          if (stored === 'light' || stored === 'dark' || stored === 'system') {
+            theme = stored;
+          } else {
+            var legacy = localStorage.getItem('legalmerge_darkmode');
+            if (legacy === 'true') theme = 'dark';
+            else if (legacy === 'false') theme = 'light';
+          }
+        } catch (e) {}
         var dark =
-          stored !== null
-            ? stored === 'true'
-            : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          theme === 'dark' ||
+          (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', dark);
         document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
       })();

@@ -54,8 +54,8 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="card" style={{ maxWidth: 620, margin: '48px auto', padding: 24 }}>
             <p className="eyebrow">Something went wrong</p>
             <h1 style={{ margin: '8px 0 12px', fontSize: 26 }}>The app stopped working</h1>
-            <p style={{ margin: '0 0 8px', color: 'var(--ink-2)' }}>{toUserMessage(error)}</p>
-            <p style={{ margin: '0 0 20px', color: 'var(--ink-3)' }}>
+            <p style={{ margin: '0 0 8px', color: 'var(--text-2)' }}>{toUserMessage(error)}</p>
+            <p style={{ margin: '0 0 20px', color: 'var(--text-muted)' }}>
               Your saved templates and data are still in this browser. Reload the page to start
               again.
             </p>
@@ -72,7 +72,7 @@ export class ErrorBoundary extends Component<Props, State> {
               </button>
             </div>
             <details style={{ marginTop: 18 }}>
-              <summary style={{ cursor: 'pointer', color: 'var(--ink-3)' }}>
+              <summary style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>
                 Show the technical details
               </summary>
               <pre
