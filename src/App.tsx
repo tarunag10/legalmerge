@@ -283,7 +283,7 @@ export default function App({
   resolvedTheme = 'light',
   onCycleTheme,
 }: {
-  onNavigate: (page: 'home' | 'guide') => void;
+  onNavigate: (page: 'home' | 'guide' | 'privacy') => void;
   theme?: ThemePreference;
   resolvedTheme?: ResolvedTheme;
   onCycleTheme?: () => void;
@@ -2308,6 +2308,14 @@ export default function App({
           <p style={{ margin: 0 }}>
             LegalMerge · Files stay in your browser · Created by Tarun Agarwal
           </p>
+          <button
+            type="button"
+            className="nav-link"
+            onClick={() => onNavigate('privacy')}
+            style={{ marginTop: 8 }}
+          >
+            Privacy
+          </button>
         </div>
       </footer>
 

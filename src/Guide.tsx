@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { themeToggleLabel, type ResolvedTheme, type ThemePreference } from './lib/theme';
 
 type GuideProps = {
-  onNavigate: (page: 'home' | 'guide') => void;
+  onNavigate: (page: 'home' | 'guide' | 'privacy') => void;
   theme?: ThemePreference;
   resolvedTheme?: ResolvedTheme;
   onCycleTheme?: () => void;
@@ -611,12 +611,25 @@ export default function Guide({
           <p style={{ margin: 0 }}>
             LegalMerge · Files stay in your browser · Created by Tarun Agarwal
           </p>
-          <button type="button" className="nav-link" onClick={goHome} style={{ marginTop: 10 }}>
-            <span className="inline-flex items-center gap-1.5">
-              <Icon name="arrow-left" size={13} />
-              Back to the app
-            </span>
-          </button>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              gap: 4,
+              marginTop: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <button type="button" className="nav-link" onClick={goHome}>
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="arrow-left" size={13} />
+                Back to the app
+              </span>
+            </button>
+            <button type="button" className="nav-link" onClick={() => onNavigate('privacy')}>
+              Privacy
+            </button>
+          </div>
         </div>
       </footer>
     </div>

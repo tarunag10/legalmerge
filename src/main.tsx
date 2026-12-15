@@ -2,7 +2,9 @@ import { StrictMode, useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import Guide from './Guide';
+import Privacy from './Privacy';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { installCspReporter } from './lib/security/csp-report';
 import {
   LEGACY_THEME_KEY,
   THEME_STORAGE_KEY,
@@ -25,12 +27,14 @@ function getSystemDark(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
+type Page = 'home' | 'guide' | 'privacy';
+
 function Root() {
-  const [page, setPage] = useState<'home' | 'guide'>('home');
+  const [page, setPage] = useState<Page>('home');
   const [theme, setTheme] = useState<ThemePreference>(getStoredTheme);
   const [systemDark, setSystemDark] = useState(getSystemDark);
   const resolvedTheme = resolveTheme(theme, systemDark);
-  const previousPage = useRef<'home' | 'guide' | null>(null);
+  const previousPage = useRef<Page | null>(null);
 
   // Follow the operating system setting while the preference is "system".
   useEffect(() => {
@@ -63,7 +67,7 @@ function Root() {
     }
   }, [page]);
 
-  const navigate = (p: 'home' | 'guide') => {
+  const navigate = (p: Page) => {
     setPage(p);
     window.scrollTo(0, 0);
   };
@@ -79,6 +83,15 @@ function Root() {
         onCycleTheme={cycleTheme}
       />
     );
+  if (page === 'privacy')
+    return (
+      <Privacy
+        onNavigate={navigate}
+        theme={theme}
+        resolvedTheme={resolvedTheme}
+        onCycleTheme={cycleTheme}
+      />
+    );
   return (
     <App
       onNavigate={navigate}
@@ -88,6 +101,9 @@ function Root() {
     />
   );
 }
+
+// Log CSP failures to this browser console only. There is no report endpoint.
+installCspReporter();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
