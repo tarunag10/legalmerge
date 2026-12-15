@@ -1,8 +1,78 @@
 # LegalMerge: deep analysis and production readiness plan
 
-Status: analysis baseline, 2026-12-08
+Status: analysis baseline, 2026-12-08; open-source review added 2026-12-15
 Scope: `tarunag10/legalmerge`, branch `main`, commit `f6a1f44`
 Author note: every claim about current behavior below was read from the source or reproduced with a script. Commands and results are in section 2.5.
+Update 2026-12-15: phases 0 to 8 are complete in v0.1.0. Section 0 adds an open-source review and candidate additions.
+
+---
+
+## 0. Open-source review: Mike OSS, LQ.AI, Lean 4 law and other repos (2026-12-15)
+
+This review checks the open-source projects the owner named, plus related legal and Word
+repositories, for ideas or components LegalMerge can use. It is an assessment only: no code was
+copied into the app. Two constraints decide every item below:
+
+- Keep the product static, client-side and free of accounts, a server and a database.
+- Keep the proprietary licence. Code under AGPL, GPL or LGPL does not fit. Permissive licences
+  (MIT, Apache-2.0, BSD, CC0) fit only with the licence text and notice kept.
+
+Most features in the AI legal platforms need a model, a server, a user account and object
+storage. They do not fit the current design. What does fit is their handling of templates,
+data traces, verification and export integrity.
+
+### 0.1 Repositories reviewed
+
+| Repository | Licence | What it is | What fits LegalMerge | Take? |
+| --- | --- | --- | --- | --- |
+| `open-legal-products/mike` (Mike OSS) | MIT now (older releases and forks show AGPL-3.0) | Legal AI workspace: Next.js + Express + Supabase + S3; chat, drafting, tracked changes in DOCX, tabular review, skills, Word add-in, tamper-evident exports | Export manifest with a SHA-256 hash per document and a SHA-256 digest over the manifest (Mike's `tamper-evident-exports`); preset contract templates with publisher notes; the `SKILL.md` skill and pack format | Ideas and formats only. No backend, AI chat, Sentry telemetry or connectors |
+| `open-legal-products/mike-skills` | MIT | Public legal skills in the `SKILL.md` Agent Skills format; tabular-review column definitions; bundled `.docx` assets in `assets/`; pack schema | A small template-pack format: a ZIP with a template `.docx`, optional sample data, a JSON manifest (name, version, licence, provenance) and a README, so one person can share a tested template without a server | Yes, as a new format in this repo (not a copy of skill content) |
+| `LegalQuants/lq-ai` (LQ.AI) | Apache-2.0 | Self-hosted legal AI: chat, matter projects, four-stage citation engine, anonymization layer, playbooks, tabular review with XLSX/CSV export, open skills, audit trails | Source trace for every merged value (row, column and placeholder) in the report; a per-output verification state; a client-side "mask values" option for screen sharing; playbook-style rules as readable files | Ideas only. No model calls, anonymization gateway or server stack |
+| Lean 4 law projects: `YinkaiYu/lean-cn-law`, `lexifina/lean-us-law` (CC0-1.0), `edu-ap/legal-lean` (MIT), `jaxson/lean-on-law` (MIT), `richardsondx/lean-canadian-law`, `lefttocodify/open-world-laws` | Mixed, mostly permissive | Encode statutes as Lean 4 definitions and proofs to find calculation gaps, ordering errors and broken cross-references | The "rules as code" method: put deterministic rules (dates, amounts, required fields, ordering) in explicit, tested code with a truth table; mark judgment calls as human checks | No Lean code and no runtime dependency. Use the discipline, not the toolchain |
+| `open-xml-templating/docxtemplater` | MIT core; paid modules for HTML, images, loops, tables and more | Mature DOCX/PPTX template generation in Node and the browser; loops and conditions; non-programmer syntax | Syntax lessons for conditional blocks and repeatable rows; its list of edge cases is a good test checklist | Do not replace the merge engine. Paid modules add cost and bundle weight |
+| `superdoc/docx-editor` (SuperDoc) | AGPL-3.0 or paid commercial licence | In-browser DOCX editor and SDK; tracked changes, comments, headers and footers, OOXML write-back, React wrapper | In-app template preview and edit, tracked changes | Blocked by the AGPL licence unless the owner buys a commercial licence. Defer |
+| `Open-Source-Legal/OpenContracts` | MIT | Document intelligence: annotations, citation graph, agents, MCP server | Annotation and citation-tracing models for a future review surface | Server-side; not needed for v0.x. Reference only |
+| `jhpyle/docassemble` | MIT | Guided interviews and document assembly in Python/YAML | A guided "fill the missing values" form before merge; rules that block a merge when a required value is empty | Idea only. No Python in the app |
+
+Rejected without further work: `TurboDocx/html-to-docx` (no HTML templates in scope),
+`accordproject/template-archive` (smart legal contracts, a different product), and the AI chat,
+RAG, connector, account and shared-library features of Mike and LQ. They break the no-backend,
+no-network promise that the guard test enforces. Do not copy Mike's default-on error telemetry;
+LegalMerge stays telemetry-free.
+
+### 0.2 Candidate additions, ranked
+
+S means under 1 day, M means 1 to 3 days, L means more than 3 days, including tests and docs.
+
+| Priority | Addition | Source | Why it fits | Effort |
+| --- | --- | --- | --- | --- |
+| 1 | Report integrity: add a manifest `digest` (SHA-256 over sorted-key JSON, no whitespace, excluding digest and signature fields) to `merge-report.json`, and add `legalmerge verify --report r.json --zip out.zip` that recomputes every document hash and exits 1 on a mismatch | Mike tamper-evident exports | The report already holds per-file SHA-256 hashes. A digest over the whole report and a one-command check make a batch easy to audit in CI. No signing key is needed; a signature can come later | S |
+| 2 | Source trace per output: record for each output which row, column and placeholder fed each value; show the count of values checked in the report and results view | LQ citation ledger | A user can point to where a value came from. It works fully offline and needs no model | S |
+| 3 | Template pack import/export: ZIP with `template.docx`, optional `sample.csv`, `README.md` and `pack.json` (name, version, licence, author, placeholder list, tests run). Validate ZIP limits and paths; import shows a preview before save | Mike skills packs, `assets/` templates | Share one tested template with a colleague without a backend or accounts. Reuses the existing ZIP and validation code | M |
+| 4 | Conditional blocks and repeatable rows: `{{#if Field}}...{{/if}}`, `{{#unless}}` and `{{#each Items}}` with a small, non-eval parser (no `eval`, no `new Function`); preflight lists every branch and every row count; missing or empty values follow the `missing` rule | docxtemplater syntax, Lean rules-as-code discipline | Covers the most requested template feature (a block that appears only for some rows, or a table row per item) and is fully deterministic. Needs a written grammar and tests before code. This extends Optional Phase 9 | M-L |
+| 5 | Data rules check: per template or pack, declare simple rules (required, date format, number range, duplicate key, pattern) in a safe declarative table; preflight shows red/amber and the report records each check | Lean rules-as-code, docassemble | Catches bad rows before merge, which fits the existing preflight model. Must stay data-only, no script execution | M |
+| 6 | Guided fill form: a table of placeholders with missing or empty values, so the user can type or pick values before merge instead of editing the CSV | docassemble | Helps small batches and removes a common error. Values stay in the tab; add a "clear entered values" action | M |
+| 7 | Mask values toggle in the data and result preview | LQ anonymization idea | Hides cell text for screenshots or screen sharing without changing the merge | S |
+| 8 | Word task-pane add-in that runs the same engine | Mike Word add-in | Meets users inside Word, but needs an Office manifest, a hosted HTTPS page, separate tests and a new privacy statement | L; only if asked |
+| 9 | In-app DOCX preview or tracked-change edit | SuperDoc | Useful for checking a template in the app, but AGPL blocks the open-source build under the current proprietary licence | L; blocked unless the owner buys a commercial licence |
+
+Recommended v0.2 slice: items 1 to 4 are the best mix of value, low risk and fit with the current
+architecture. Item 4 needs an owner decision because it changes the documented placeholder
+syntax. Items 5 to 7 are small follow-ups. Items 8 and 9 stay out until the owner asks.
+
+### 0.3 Rules for any addition
+
+1. No backend, no accounts, no network calls after load. The no-network guard test must stay
+   green, and the Content Security Policy must not need a new external source.
+2. No AGPL, GPL or LGPL code, and no paid module, without the owner's written choice. Keep
+   licence notices for any permissive code or asset that is copied.
+3. Stay inside the 300 kB gzip initial bundle budget. Lazy-load new heavy code only when used.
+4. Treat a template pack, ZIP, DOCX, CSV or XLSX as hostile input: check ZIP entry count, path
+   traversal, total uncompressed size and control characters.
+5. Every addition updates tests, the guide, the Privacy page where data handling changes, the
+   changelog and the limits or compatibility docs in the same change.
+6. Do not add AI chat, model keys, connectors, telemetry or a shared library. Those need a new
+   plan, a server and a new privacy statement, and they change the product promise.
 
 ---
 
