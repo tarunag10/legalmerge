@@ -1,18 +1,11 @@
 import JSZip from 'jszip';
+import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, isUnsafeZipPath } from '../zip';
 import { computeReportDigest, REPORT_FILE_NAME, sha256Hex } from './report';
 
-export const VERIFY_MAX_ZIP_ENTRIES = 20_000;
-export const VERIFY_MAX_ZIP_BYTES = 200 * 1024 * 1024;
+export const VERIFY_MAX_ZIP_ENTRIES = MAX_ZIP_ENTRIES;
+export const VERIFY_MAX_ZIP_BYTES = MAX_ZIP_BYTES;
 
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
-
-function hasControlCharacters(name: string): boolean {
-  for (let index = 0; index < name.length; index += 1) {
-    const code = name.charCodeAt(index);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
 
 export type VerifyProblem = {
   code:
@@ -36,13 +29,6 @@ export type VerifyResult = {
 };
 
 type ReportOutput = { fileName: string; bytes: number; sha256: string };
-
-function isUnsafeName(name: string): boolean {
-  if (!name || name === '.' || name === '..') return true;
-  if (name.startsWith('/') || name.startsWith('\\')) return true;
-  if (name.includes('\\') || hasControlCharacters(name)) return true;
-  return name.split('/').some((part) => part === '..');
-}
 
 function readReport(report: unknown, problems: VerifyProblem[]): ReportOutput[] | null {
   if (report === null || typeof report !== 'object' || Array.isArray(report)) {
@@ -81,7 +67,7 @@ function readReport(report: unknown, problems: VerifyProblem[]): ReportOutput[] 
       typeof fileName !== 'string' ||
       !fileName ||
       fileName === REPORT_FILE_NAME ||
-      isUnsafeName(fileName) ||
+      isUnsafeZipPath(fileName) ||
       fileName.includes('/') ||
       typeof bytes !== 'number' ||
       !Number.isInteger(bytes) ||
@@ -146,7 +132,7 @@ export async function verifyReportAndZip(
   for (const name of zipNames) {
     const entry = zip.files[name];
     if (!entry || entry.dir) continue;
-    if (isUnsafeName(name)) {
+    if (isUnsafeZipPath(name)) {
       problems.push({
         code: 'ZIP_INVALID',
         detail: `The ZIP has an unsafe entry name: "${name}".`,

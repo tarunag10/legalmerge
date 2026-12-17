@@ -326,6 +326,38 @@ export default function Guide({
                 </li>
               </ol>
 
+              <h3>Share a template pack</h3>
+              <p>
+                A template pack is one ZIP file with a tested template and notes about it. Use it to
+                share a template with a colleague. The app makes and reads the pack on your device.
+              </p>
+              <ul>
+                <li>
+                  To make a pack, find the saved template, choose <strong>Export pack</strong>, fill
+                  in the author and the tests you ran, then choose <strong>Download pack</strong>.
+                </li>
+                <li>
+                  The ZIP holds <code>template.docx</code>, <code>pack.json</code> (name, version,
+                  licence, author, placeholder list and tests run), <code>README.md</code> and, when
+                  present, <code>sample.csv</code>.
+                </li>
+                <li>
+                  To open a pack, choose <strong>Import pack</strong> and pick the .zip file. The
+                  app checks the file names, the ZIP limits, <code>pack.json</code> and the
+                  placeholder list. It shows a preview first. Choose <strong>Save template</strong>{' '}
+                  to add the template to this browser.
+                </li>
+                <li>
+                  Only <code>template.docx</code> is saved. The app shows <code>sample.csv</code>{' '}
+                  and <code>README.md</code> in the preview and does not store them.
+                </li>
+                <li>
+                  A pack with another file, an unsafe path, broken <code>pack.json</code> or a
+                  placeholder list that does not match the template is rejected with a plain
+                  message.
+                </li>
+              </ul>
+
               <div className="notice notice-warn" style={{ marginTop: 16 }}>
                 <Icon name="doc" size={15} />
                 <p>
@@ -649,6 +681,13 @@ export default function Guide({
                       <td>
                         Up to 20,000 zip entries and 200 MB total uncompressed size. Larger packages
                         are rejected.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Template pack</td>
+                      <td>
+                        ZIP with template.docx, pack.json, README.md and optional sample.csv only.
+                        Up to 20,000 entries and 200 MB uncompressed. pack.json version 1.
                       </td>
                     </tr>
                     <tr>

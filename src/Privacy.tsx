@@ -160,6 +160,13 @@ export default function Privacy({
                   original spreadsheet file.
                 </li>
                 <li>
+                  <strong>Template packs.</strong> A pack ZIP is read in this browser. When you save
+                  the template from the preview, only <code>template.docx</code>, its name and its
+                  placeholder list go into the <code>templates</code> store. <code>sample.csv</code>
+                  , <code>README.md</code> and the rest of the pack are not stored. Export builds
+                  the ZIP in this browser and downloads it.
+                </li>
+                <li>
                   <strong>Small settings.</strong> The theme choice (<code>legalmerge_theme</code>)
                   and the choice to hide the first-run checklist (
                   <code>legalmerge_checklist_hidden</code>) are in <code>localStorage</code>. The

@@ -37,6 +37,13 @@ import {
 } from './lib/storage/migrate';
 import { isSessionOnly, setSessionOnly } from './lib/storage/session';
 import { templateFile } from './lib/storage/exportTemplate';
+import {
+  buildTemplatePack,
+  packFileName,
+  readTemplatePack,
+  PACK_TEMPLATE_NAME,
+  type TemplatePack,
+} from './lib/packs/pack';
 import { UndoSlot } from './lib/storage/undo';
 import { firstRunChecklist } from './lib/onboarding';
 import { logEvent, recentLogEvents } from './lib/log';
@@ -319,6 +326,19 @@ export default function App({
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editPlaceholders, setEditPlaceholders] = useState('');
+  const [isReadingPack, setIsReadingPack] = useState(false);
+  const [packPreview, setPackPreview] = useState<TemplatePack | null>(null);
+  const [packPreviewError, setPackPreviewError] = useState<string | null>(null);
+  const [packExportTemplate, setPackExportTemplate] = useState<StoredTemplate | null>(null);
+  const [packExportFields, setPackExportFields] = useState({
+    name: '',
+    version: '1.0.0',
+    licence: 'All rights reserved',
+    author: '',
+    testsRun: 'Not recorded',
+  });
+  const [packExportError, setPackExportError] = useState<string | null>(null);
+  const [isExportingPack, setIsExportingPack] = useState(false);
   const [preflight, setPreflight] = useState<PreflightReport | null>(null);
   const [preflightError, setPreflightError] = useState<string | null>(null);
   const [mappingOverrides, setMappingOverrides] = useState<MappingOverrides>({});
@@ -442,7 +462,8 @@ export default function App({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // A dialog is open, so the page shortcuts stay out of the way.
-      if (pendingDelete || settingsOpen || editingTemplateId) return;
+      if (pendingDelete || settingsOpen || editingTemplateId || packPreview || packExportTemplate)
+        return;
       if (e.ctrlKey || e.metaKey) {
         switch (e.key) {
           case '1':
@@ -485,6 +506,8 @@ export default function App({
     pendingDelete,
     settingsOpen,
     editingTemplateId,
+    packPreview,
+    packExportTemplate,
   ]);
 
   // Handlers
@@ -530,6 +553,32 @@ export default function App({
     },
     [loadTemplateFile],
   );
+
+  const loadPackFile = useCallback(async (f: File) => {
+    if (!/\.zip$/i.test(f.name)) {
+      setMergeError('Choose a template pack .zip file.');
+      return;
+    }
+    setMergeError(null);
+    setIsReadingPack(true);
+    try {
+      const pack = await readTemplatePack(new Uint8Array(await f.arrayBuffer()));
+      setPackPreviewError(null);
+      setPackPreview(pack);
+      logEvent('pack:opened', { placeholders: pack.detectedPlaceholders.length });
+    } catch (error) {
+      setPackPreview(null);
+      setMergeError(toUserMessage(error));
+    } finally {
+      setIsReadingPack(false);
+    }
+  }, []);
+
+  const handlePackSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) await loadPackFile(f);
+  };
 
   const loadDataFile = useCallback(async (f: File) => {
     setMergeError(null);
@@ -809,6 +858,77 @@ export default function App({
       URL.revokeObjectURL(url);
     } catch {
       setStorageError('The saved template could not be read. Upload it again.');
+    }
+  };
+
+  const closePackPreview = () => {
+    setPackPreview(null);
+    setPackPreviewError(null);
+  };
+
+  const handleSavePack = async () => {
+    const pack = packPreview;
+    if (!pack) return;
+    setPackPreviewError(null);
+
+    const bytes = new Uint8Array(pack.template);
+    const newTemplate: StoredTemplate = {
+      id: generateId(),
+      name: pack.manifest.name,
+      originalName: PACK_TEMPLATE_NAME,
+      placeholderNames: pack.detectedPlaceholders,
+      createdAt: Date.now(),
+      size: bytes.length,
+      bytes: new Blob([bytes], { type: DOCX_MIME }),
+    };
+
+    if (!sessionOnly) {
+      try {
+        await putTemplate(newTemplate);
+      } catch (error) {
+        setPackPreviewError(toUserMessage(error));
+        return;
+      }
+    }
+
+    logEvent('template:saved', { fromPack: true });
+    setTemplates([newTemplate, ...templates]);
+    closePackPreview();
+    stepHeadingRef.current?.focus();
+  };
+
+  const openPackExport = (template: StoredTemplate) => {
+    setPackExportError(null);
+    setPackExportFields({
+      name: template.name,
+      version: '1.0.0',
+      licence: 'All rights reserved',
+      author: '',
+      testsRun: 'Not recorded',
+    });
+    setPackExportTemplate(template);
+  };
+
+  const closePackExport = () => {
+    setPackExportTemplate(null);
+    setPackExportError(null);
+  };
+
+  const handleExportPack = async () => {
+    const template = packExportTemplate;
+    if (!template) return;
+    setPackExportError(null);
+    setIsExportingPack(true);
+    try {
+      const bytes = new Uint8Array(await template.bytes.arrayBuffer());
+      const zip = await buildTemplatePack({ template: bytes, manifest: packExportFields });
+      downloadBytes(zip, packFileName(packExportFields.name), 'application/zip');
+      logEvent('pack:exported');
+      closePackExport();
+    } catch (error) {
+      setPackExportError(toUserMessage(error));
+    } finally {
+      setIsExportingPack(false);
     }
   };
 
@@ -1330,6 +1450,29 @@ export default function App({
                       </label>
                     </div>
 
+                    <div className="flex flex-wrap items-center gap-2" style={{ marginTop: 12 }}>
+                      <input
+                        type="file"
+                        accept=".zip,application/zip"
+                        onChange={handlePackSelect}
+                        className="sr-only"
+                        id="pack"
+                        disabled={isReadingPack}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => document.getElementById('pack')?.click()}
+                        disabled={isReadingPack}
+                      >
+                        <Icon name="archive" size={14} />
+                        {isReadingPack ? 'Reading pack…' : 'Import pack (.zip)'}
+                      </button>
+                      <span className="field-hint" style={{ margin: 0 }}>
+                        A ZIP with template.docx and pack.json.
+                      </span>
+                    </div>
+
                     {isDetecting && (
                       <p className="field-hint" role="status">
                         Reading placeholders…
@@ -1434,6 +1577,14 @@ export default function App({
                           >
                             Choose a .docx
                           </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => document.getElementById('pack')?.click()}
+                            disabled={isReadingPack}
+                          >
+                            Import pack
+                          </button>
                           {!showChecklist && (
                             <button
                               type="button"
@@ -1482,6 +1633,16 @@ export default function App({
                                 }}
                               >
                                 Export
+                              </button>
+                              <button
+                                type="button"
+                                className="row-action"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openPackExport(t);
+                                }}
+                              >
+                                Export pack
                               </button>
                               <button
                                 type="button"
@@ -2421,6 +2582,187 @@ export default function App({
               disabled={!editName.trim()}
             >
               Save changes
+            </button>
+          </div>
+        </Dialog>
+      )}
+
+      {packPreview && (
+        <Dialog titleId="pack-preview-title" onClose={closePackPreview}>
+          <h2 id="pack-preview-title" className="dialog-title">
+            Review template pack
+          </h2>
+          <p className="dialog-text">
+            Check the pack details before you save this template to this browser.
+          </p>
+          <div className="stack-sm" style={{ marginBottom: 18 }}>
+            <p className="check-title">{packPreview.manifest.name}</p>
+            <p className="check-detail">
+              Version {packPreview.manifest.version} · {formatBytes(packPreview.template.length)}
+            </p>
+            <p className="check-detail">Licence: {packPreview.manifest.licence}</p>
+            <p className="check-detail">Author: {packPreview.manifest.author}</p>
+            <p className="check-detail">Tests run: {packPreview.manifest.testsRun}</p>
+            <div className="chips">
+              {packPreview.detectedPlaceholders.slice(0, 12).map((name) => (
+                <span key={name} className="chip chip-mono">
+                  {`{{${name}}}`}
+                </span>
+              ))}
+              {packPreview.detectedPlaceholders.length > 12 && (
+                <span className="chip">+{packPreview.detectedPlaceholders.length - 12}</span>
+              )}
+            </div>
+            {packPreview.sample && (
+              <p className="check-detail">
+                sample.csv: {packPreview.sample.rowCount} row
+                {packPreview.sample.rowCount === 1 ? '' : 's'} · {packPreview.sample.columns.length}{' '}
+                column{packPreview.sample.columns.length === 1 ? '' : 's'} (for reference, not
+                saved)
+              </p>
+            )}
+            {packPreview.readme && (
+              <pre
+                className="check-detail"
+                style={{
+                  whiteSpace: 'pre-wrap',
+                  maxHeight: 140,
+                  overflow: 'auto',
+                  margin: '4px 0 0',
+                }}
+              >
+                {packPreview.readme}
+              </pre>
+            )}
+          </div>
+          {packPreviewError && (
+            <div role="alert" className="notice notice-warn" style={{ marginBottom: 16 }}>
+              <Icon name="alert" size={15} />
+              <p>{packPreviewError}</p>
+            </div>
+          )}
+          <div className="btn-group">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ flex: 1 }}
+              onClick={closePackPreview}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ flex: 1 }}
+              onClick={handleSavePack}
+            >
+              Save template
+            </button>
+          </div>
+        </Dialog>
+      )}
+
+      {packExportTemplate && (
+        <Dialog titleId="pack-export-title" onClose={closePackExport}>
+          <h2 id="pack-export-title" className="dialog-title">
+            Export template pack
+          </h2>
+          <p className="dialog-text">
+            The ZIP holds template.docx, pack.json and README.md. It holds no data or saved values.
+          </p>
+          <div className="stack-sm" style={{ marginBottom: 20 }}>
+            <label className="label" htmlFor="pack-name">
+              Pack name
+            </label>
+            <input
+              id="pack-name"
+              type="text"
+              value={packExportFields.name}
+              onChange={(e) => setPackExportFields({ ...packExportFields, name: e.target.value })}
+              className="field"
+              placeholder="Engagement letter"
+            />
+            <label className="label" htmlFor="pack-version">
+              Version
+            </label>
+            <input
+              id="pack-version"
+              type="text"
+              value={packExportFields.version}
+              onChange={(e) =>
+                setPackExportFields({ ...packExportFields, version: e.target.value })
+              }
+              className="field"
+              placeholder="1.0.0"
+            />
+            <label className="label" htmlFor="pack-licence">
+              Licence
+            </label>
+            <input
+              id="pack-licence"
+              type="text"
+              value={packExportFields.licence}
+              onChange={(e) =>
+                setPackExportFields({ ...packExportFields, licence: e.target.value })
+              }
+              className="field"
+              placeholder="All rights reserved"
+            />
+            <label className="label" htmlFor="pack-author">
+              Author
+            </label>
+            <input
+              id="pack-author"
+              type="text"
+              value={packExportFields.author}
+              onChange={(e) => setPackExportFields({ ...packExportFields, author: e.target.value })}
+              className="field"
+              placeholder="Your name"
+            />
+            <label className="label" htmlFor="pack-tests">
+              Tests run
+            </label>
+            <input
+              id="pack-tests"
+              type="text"
+              value={packExportFields.testsRun}
+              onChange={(e) =>
+                setPackExportFields({ ...packExportFields, testsRun: e.target.value })
+              }
+              className="field"
+              placeholder="Merged 3 rows with no issues"
+            />
+          </div>
+          {packExportError && (
+            <div role="alert" className="notice notice-warn" style={{ marginBottom: 16 }}>
+              <Icon name="alert" size={15} />
+              <p>{packExportError}</p>
+            </div>
+          )}
+          <div className="btn-group">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ flex: 1 }}
+              onClick={closePackExport}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ flex: 1 }}
+              onClick={handleExportPack}
+              disabled={
+                isExportingPack ||
+                !packExportFields.name.trim() ||
+                !packExportFields.version.trim() ||
+                !packExportFields.licence.trim() ||
+                !packExportFields.author.trim() ||
+                !packExportFields.testsRun.trim()
+              }
+            >
+              {isExportingPack ? 'Building pack…' : 'Download pack'}
             </button>
           </div>
         </Dialog>

@@ -17,6 +17,11 @@ The project follows [Semantic Versioning](https://semver.org/).
 - Source trace for each output in `merge-report.json`: `outputs[].trace` lists the row, source
   column and placeholder for each value, without cell text. `summary.valuesChecked` counts the
   traced values. The results view shows the same count.
+- Template packs: **Export pack** writes a ZIP with `template.docx`, `pack.json` (name,
+  version, licence, author, placeholder list and tests run) and `README.md`. **Import pack**
+  reads a pack in the browser, checks the ZIP limits and entry names, the manifest and the
+  placeholder list, and shows a preview before it saves the template. Only `template.docx` is
+  saved; `sample.csv` and `README.md` are shown in the preview and not stored.
 
 ## [0.1.0] - 2026-12-15
 

@@ -7,6 +7,8 @@ export type AppErrorCode =
   | 'STORAGE_BLOCKED'
   | 'STORAGE_FAILED'
   | 'DOCX_TOO_LARGE'
+  | 'PACK_INVALID'
+  | 'PACK_TOO_LARGE'
   | 'MERGE_FAILED'
   | 'PLACEHOLDER_UNRESOLVED';
 

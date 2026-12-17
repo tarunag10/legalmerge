@@ -61,8 +61,11 @@ data" and a session-only switch that skips writes, and a saved template can be e
 its original file. Before a merge, a preflight check lists the template parts, matched and unmatched
 placeholders, empty values and repeated file names. Green is fine, amber asks first and red blocks.
 The result list has a search box, the merged text of each document and the issues for each row.
-The report records a source trace for each document (row, column and placeholder for each value)
-and the results show how many values were checked.
+The app makes and reads template packs on your device. The report records a source trace for each document (row, column and placeholder for each value)
+and the results show how many values were checked. A saved template can be exported as a pack ZIP
+with `template.docx`, `pack.json`, `README.md` and optional `sample.csv`. Import checks the ZIP
+limits, entry names, manifest and placeholder list, and shows a preview before it saves the
+template.
 
 ## Privacy and security
 

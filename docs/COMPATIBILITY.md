@@ -5,19 +5,20 @@ in [EVALS.md](EVALS.md).
 
 ## Limits
 
-| Item                | Limit                                                                                         |
-| ------------------- | --------------------------------------------------------------------------------------------- |
-| Template file       | `.docx` only. `.doc` and PDF files are rejected with a message and the next step.             |
-| Data file           | `.csv`, `.tsv`, `.txt`, `.xlsx` and `.xlsm`. First worksheet only. Legacy `.xls` is rejected. |
-| Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.          |
-| Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.  |
-| Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows. |
-| Placeholders        | `{{Name}}` only. Native Word `MERGEFIELD`, `{{#if}}` and `{{#each}}` are not supported.       |
-| Missing column      | The placeholder stays as written. The report lists it as `UNRESOLVED_PLACEHOLDER`.            |
-| Word comments       | Copied unchanged. Placeholders in comments are not replaced.                                  |
-| Output format       | `.docx` only. No PDF output.                                                                  |
-| Network             | None after the page loads. No accounts, analytics, cookies or third-party assets.             |
-| Browser tests in CI | Chromium only. Chrome, Edge, Firefox and Safari are the intended targets.                     |
+| Item                | Limit                                                                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Template file       | `.docx` only. `.doc` and PDF files are rejected with a message and the next step.                                                        |
+| Data file           | `.csv`, `.tsv`, `.txt`, `.xlsx` and `.xlsm`. First worksheet only. Legacy `.xls` is rejected.                                            |
+| Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.                                                     |
+| Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.                                             |
+| Template pack       | `template.docx`, `pack.json`, optional `sample.csv` and `README.md` only. 20,000 entries and 200 MB uncompressed. `pack.json` version 1. |
+| Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows.                                            |
+| Placeholders        | `{{Name}}` only. Native Word `MERGEFIELD`, `{{#if}}` and `{{#each}}` are not supported.                                                  |
+| Missing column      | The placeholder stays as written. The report lists it as `UNRESOLVED_PLACEHOLDER`.                                                       |
+| Word comments       | Copied unchanged. Placeholders in comments are not replaced.                                                                             |
+| Output format       | `.docx` only. No PDF output.                                                                                                             |
+| Network             | None after the page loads. No accounts, analytics, cookies or third-party assets.                                                        |
+| Browser tests in CI | Chromium only. Chrome, Edge, Firefox and Safari are the intended targets.                                                                |
 
 ## Word template constructs
 
@@ -38,6 +39,25 @@ in [EVALS.md](EVALS.md).
 | Conditional blocks and loops                           | Not supported     | No support.                                                      |
 | Corrupt zip, `.doc` renamed to `.docx`, zero-byte file | Rejected          | `DOCX_INVALID`; fixture tests                                    |
 | Zip bomb or very large package                         | Rejected          | `DOCX_TOO_LARGE`; `zip-bomb.docx` fixture                        |
+
+## Template packs
+
+A template pack is a ZIP that shares one tested template. It holds `template.docx` and
+`pack.json`, and may hold `sample.csv` and `README.md`. Any other entry is rejected.
+
+| Rule                | Behaviour                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| ZIP limits          | 20,000 entries and 200 MB total uncompressed size. Larger packs are rejected with `PACK_TOO_LARGE`.                      |
+| Entry names         | Only the four names above at the top level. Absolute paths, backslashes, control characters and `..` are rejected.       |
+| File caps           | `pack.json` up to 64 KB, `README.md` up to 256 KB and `sample.csv` up to 5 MB.                                           |
+| `pack.json` version | Must be `packVersion: 1`. The fields `name`, `version`, `licence`, `author`, `placeholders` and `testsRun` are required. |
+| Placeholders        | The list in `pack.json` must match the placeholders in `template.docx`. Letter case and order do not matter.             |
+| Template            | Checked with the same `.docx` validation as an upload. A corrupt or renamed file is rejected.                            |
+| Sample data         | `sample.csv` must parse as a data file. The preview shows its columns and row count. It is not saved.                    |
+| Import              | The app shows a preview first. Only `template.docx` is saved, as a template in IndexedDB.                                |
+
+`src/lib/packs/pack.test.ts` covers the rules above, and `tests/e2e/pack.spec.ts` covers the
+preview, save and export flows in the browser.
 
 ## Data inputs
 
