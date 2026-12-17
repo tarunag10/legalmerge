@@ -1451,6 +1451,9 @@ export default function App({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2" style={{ marginTop: 12 }}>
+                      <label htmlFor="pack" className="sr-only">
+                        Import template pack
+                      </label>
                       <input
                         type="file"
                         accept=".zip,application/zip"
