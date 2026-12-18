@@ -51,7 +51,8 @@ before save and the pack export in the browser. `src/lib/docx/blocks.test.ts` an
 inline, paragraph and table row blocks, nesting, the missing rule, trace entries and the
 `TEMPLATE_INVALID` errors. `src/lib/rules/rules.test.ts` checks the data rule table: each rule
 kind, the date formats, number bounds, unique rows, patterns, rule validation and the check
-shape in the report.
+shape in the report. `src/lib/data/fill.test.ts` checks the guided fill helper: missing and
+empty cells, applied values on a row copy, pick lists and the display limit.
 
 `npm run evals` runs coverage, performance, the bundle check and the CLI fixture check in one
 command. Run `npm run build` before it.
@@ -414,6 +415,14 @@ the merge can go ahead. A failed `block` rule is red and stops the merge in the 
 CLI. `column` matches with no regard to case, spaces or underscores. A rule whose column is not
 in the data fails with `problem`. Up to 100 rules are allowed. The failing row list keeps the
 first 20 row numbers; `failureCount` has the total.
+
+### Guided fill form
+
+The review step in the web app lists placeholders with no column and mapped cells that are
+empty. Values typed or picked there are applied to a copy of the rows for the preflight check,
+the preview and the merge. The saved data file does not change, and the values stay in the tab
+memory only. **Clear entered values** removes them. `src/lib/data/fill.test.ts` covers this
+helper; it is app-only and not part of the CLI or the merge report.
 
 ### Data inputs
 

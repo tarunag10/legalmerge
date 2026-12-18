@@ -3,19 +3,27 @@ import JSZip from 'jszip';
 import { Dialog } from './components/Dialog';
 import { toUserMessage } from './lib/errors';
 import { themeToggleLabel, type ResolvedTheme, type ThemePreference } from './lib/theme';
-import { detectPlaceholders } from './lib/docx/validate';
+import { detectPlaceholders, inspectTemplate } from './lib/docx/validate';
 import type { MergeIssue } from './lib/docx/merge';
 import { DEFAULT_FILE_NAME_PATTERN, MergeCancelled } from './lib/merge/engine';
 import { startMerge } from './lib/merge/client';
 import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
 import {
   blockReason,
-  buildPreflight,
+  buildPreflightReport,
   toReportPreflight,
   type PreflightReport,
 } from './lib/merge/preflight';
 import { parseDataFile } from './lib/data/file';
-import { rowsForMapping, type MappingOverrides } from './lib/data/mapping';
+import { rowsForMapping, resolveMapping, type MappingOverrides } from './lib/data/mapping';
+import {
+  applyFillValues,
+  countFillValues,
+  fillOptions,
+  findFillItems,
+  type FillItemList,
+  type FillValues,
+} from './lib/data/fill';
 import { columnStats, PREVIEW_ROW_LIMIT, previewRows } from './lib/data/preview';
 import {
   clearAllSaved,
@@ -345,6 +353,10 @@ export default function App({
   const [preflight, setPreflight] = useState<PreflightReport | null>(null);
   const [preflightError, setPreflightError] = useState<string | null>(null);
   const [mappingOverrides, setMappingOverrides] = useState<MappingOverrides>({});
+  const [fillState, setFillState] = useState<{
+    dataFileId: string;
+    values: FillValues;
+  } | null>(null);
   const [preview, setPreview] = useState<{
     id: string;
     columns: string[];
@@ -438,9 +450,21 @@ export default function App({
           const rows =
             (await readDataFile(dataFile.id)) ??
             (JSON.parse(await dataFile.rows.text()) as Record<string, string>[]);
-          const report = await buildPreflight(bytes, {
+          const inspection = await inspectTemplate(bytes);
+          const mapping = resolveMapping(
+            inspection.placeholders,
+            dataFile.columns,
+            mappingOverrides,
+          );
+          const fillValues =
+            fillState && fillState.dataFileId === dataFileId ? fillState.values : {};
+          const filledRows = applyFillValues(rows, mapping, fillValues);
+          const report = buildPreflightReport({
+            parts: inspection.parts,
+            placeholders: inspection.placeholders,
+            blocks: inspection.blocks,
             columns: dataFile.columns,
-            rows,
+            rows: filledRows,
             fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
             mapping: mappingOverrides,
             ...(template.rules && template.rules.length > 0 ? { rules: template.rules } : {}),
@@ -460,7 +484,16 @@ export default function App({
       alive = false;
       clearTimeout(timer);
     };
-  }, [step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides]);
+  }, [
+    step,
+    templateId,
+    dataFileId,
+    templates,
+    dataFiles,
+    fileNamePattern,
+    mappingOverrides,
+    fillState,
+  ]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -1034,6 +1067,7 @@ export default function App({
       setTemplateId(template.id);
       setDataFileId(dataFile.id);
       setMappingOverrides({});
+      setFillState(null);
       setFileNamePattern(SAMPLE_FILE_NAME_PATTERN);
       setTemplateSearch('');
       setDataSearch('');
@@ -1085,7 +1119,11 @@ export default function App({
       return;
     }
 
-    logEvent('merge:started', { rows: rows.length });
+    const fillValues = fillState && fillState.dataFileId === dataFileId ? fillState.values : {};
+    const mapping = preflight?.mapping ?? [];
+    const filledRows = applyFillValues(rows, mapping, fillValues);
+
+    logEvent('merge:started', { rows: filledRows.length });
     setMergeError(null);
     setMergeReport(null);
     setMergeProgress({ done: 0, total: rows.length });
@@ -1093,12 +1131,12 @@ export default function App({
 
     const run = startMerge(
       templateBytes,
-      rowsForMapping(rows, preflight?.mapping ?? []),
+      rowsForMapping(filledRows, mapping),
       {
         missing: 'keep',
         fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
         columnMap: Object.fromEntries(
-          (preflight?.mapping ?? [])
+          mapping
             .filter((entry) => entry.column)
             .map((entry) => [entry.placeholder, entry.column as string]),
         ),
@@ -1129,7 +1167,7 @@ export default function App({
           text: output.text,
           issues: output.issues,
           rowNumber: i + 1,
-          rowPreview: Object.entries(rows[i] ?? {})
+          rowPreview: Object.entries(filledRows[i] ?? {})
             .map(([key, value]) => `${key}: ${value}`)
             .join(' | '),
         })),
@@ -1193,6 +1231,14 @@ export default function App({
       ? ''
       : 'Checking the template and the rows.';
   const blockedReason = preflight ? blockReason(preflight) : null;
+  const enteredFill = fillState && fillState.dataFileId === dataFileId ? fillState.values : {};
+  const enteredCount = countFillValues(enteredFill);
+  const fillItems: FillItemList =
+    preflight && preview && preview.id === dataFileId
+      ? findFillItems(preview.rows, preflight.mapping)
+      : { items: [], total: 0 };
+  const previewFilled =
+    preview && preflight ? applyFillValues(preview.rows, preflight.mapping, enteredFill) : [];
   const selectedTemplate = templates.find((t) => t.id === templateId) ?? null;
   const selectedData = dataFiles.find((f) => f.id === dataFileId) ?? null;
   const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
@@ -2080,6 +2126,117 @@ export default function App({
                   )
                 )}
 
+                {preflight && preview && preview.id === dataFileId && fillItems.total > 0 && (
+                  <div className="panel-flat" style={{ marginBottom: 20 }}>
+                    <div
+                      className="flex items-center justify-between gap-3"
+                      style={{ paddingBottom: 6 }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Icon name="edit" size={15} />
+                        <p className="check-title">Fill missing values</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setFillState(null)}
+                        disabled={enteredCount === 0}
+                      >
+                        Clear entered values
+                      </button>
+                    </div>
+                    <p className="check-detail" style={{ marginBottom: 10 }}>
+                      Type a value for a placeholder with no column or an empty cell. Pick a saved
+                      value from the list when there is one. Entered values stay in this tab and do
+                      not change the saved data file.
+                    </p>
+                    {enteredCount > 0 && (
+                      <p className="field-hint" role="status" style={{ marginBottom: 8 }}>
+                        {enteredCount} entered value{enteredCount === 1 ? '' : 's'} will be used in
+                        the merge.
+                      </p>
+                    )}
+                    <div
+                      className="table-scroll"
+                      role="region"
+                      aria-label="Fill missing values table"
+                      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                      tabIndex={0}
+                    >
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Row</th>
+                            <th scope="col">Placeholder</th>
+                            <th scope="col">Current</th>
+                            <th scope="col">Entered value</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {fillItems.items.map((item, index) => {
+                            const options = fillOptions(preview.rows, item.column);
+                            const listId = `fill-options-${index}`;
+                            return (
+                              <tr key={item.key}>
+                                <td className="row-number">{item.row}</td>
+                                <td>
+                                  <code>{`{{${item.placeholder}}}`}</code>
+                                  <span className="check-detail" style={{ display: 'block' }}>
+                                    {item.column ? `Column: ${item.column}` : 'No column'}
+                                  </span>
+                                </td>
+                                <td>
+                                  <span className="cell-empty">
+                                    {item.column ? 'empty' : 'missing'}
+                                  </span>
+                                </td>
+                                <td>
+                                  <label className="sr-only" htmlFor={`fill-${index}`}>
+                                    Value for {item.placeholder} in row {item.row}
+                                  </label>
+                                  <input
+                                    id={`fill-${index}`}
+                                    type="text"
+                                    className="field"
+                                    value={enteredFill[item.key] ?? ''}
+                                    list={options.length > 0 ? listId : undefined}
+                                    onChange={(event) => {
+                                      if (!dataFileId) return;
+                                      const nextValue = event.target.value;
+                                      setFillState((previous) => {
+                                        const values =
+                                          previous && previous.dataFileId === dataFileId
+                                            ? { ...previous.values }
+                                            : {};
+                                        if (nextValue === '') delete values[item.key];
+                                        else values[item.key] = nextValue;
+                                        return { dataFileId, values };
+                                      });
+                                    }}
+                                  />
+                                  {options.length > 0 && (
+                                    <datalist id={listId}>
+                                      {options.map((option) => (
+                                        <option key={option} value={option} />
+                                      ))}
+                                    </datalist>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    {fillItems.total > fillItems.items.length && (
+                      <p className="field-hint" style={{ marginTop: 8, marginBottom: 0 }}>
+                        Showing the first {fillItems.items.length} of {fillItems.total} missing or
+                        empty cells.
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {preflight && (
                   <div className="panel-flat" style={{ marginBottom: 20 }}>
                     <div className="flex items-center gap-2" style={{ paddingBottom: 6 }}>
@@ -2185,7 +2342,7 @@ export default function App({
                           </tr>
                         </thead>
                         <tbody>
-                          {previewRows(preview.rows).map((row, index) => (
+                          {previewRows(previewFilled).map((row, index) => (
                             <tr key={index}>
                               <td className="row-number">{index + 1}</td>
                               {preview.columns.map((column) => {
@@ -2206,7 +2363,7 @@ export default function App({
                       role="group"
                       aria-label="Empty cells for each column"
                     >
-                      {columnStats(preview.rows, preview.columns).map((stat) => (
+                      {columnStats(previewFilled, preview.columns).map((stat) => (
                         <span
                           key={stat.column}
                           className={`stat-chip${stat.emptyCount > 0 ? ' is-warn' : ''}`}

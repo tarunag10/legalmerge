@@ -39,6 +39,11 @@ The project follows [Semantic Versioning](https://semver.org/).
   count with failing row numbers. `merge-report.json` records every rule check in
   `preflight.rules`: kind, column, level, status, failure count and up to 20 failing row
   numbers. A rule naming a column that is not in the data fails with a message.
+- Guided fill form: the review step lists placeholders with no column and mapped cells that are
+  empty. Type a value, or pick a saved value from the column list. The entered values are used
+  in the preflight check, the data preview and the merge, without a change to the saved data
+  file. They stay in the tab memory only. **Clear entered values** removes them. The table
+  lists up to 100 cells.
 
 ## [0.1.0] - 2026-12-15
 

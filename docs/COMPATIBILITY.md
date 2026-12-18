@@ -14,6 +14,7 @@ in [EVALS.md](EVALS.md).
 | Template pack       | `template.docx`, `pack.json`, optional `sample.csv` and `README.md` only. 20,000 entries and 200 MB uncompressed. `pack.json` version 1.                                                       |
 | Data rules          | Optional JSON rule table per template, pack or `--rules` file. Up to 100 rules. Kinds: `required`, `date`, `number`, `unique`, `pattern`. Pattern up to 200 characters.                        |
 | Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows.                                                                                                  |
+| Guided fill         | The review step lists up to 100 missing or empty cells. Entered values stay in the tab memory and are not saved. A pick list shows up to 50 saved values.                                      |
 | Placeholders        | `{{Name}}` plus `{{#if Field}}`, `{{#unless Field}}` and `{{#each Field}}` blocks. No nesting of blocks over the same paragraph range or table row. Native Word `MERGEFIELD` is not supported. |
 | Missing column      | The placeholder stays as written. The report lists it as `UNRESOLVED_PLACEHOLDER`.                                                                                                             |
 | Word comments       | Copied unchanged. Placeholders in comments are not replaced.                                                                                                                                   |
@@ -118,6 +119,24 @@ Rules:
 - The preflight lists the failed rules with the count and up to 20 failing row numbers.
   `merge-report.json` records every rule check, passed or failed, in `preflight.rules`.
 - A bad rule table is rejected with `RULE_INVALID`, or `PACK_INVALID` inside `pack.json`.
+
+## Guided fill form
+
+Before the merge, the review step lists placeholders with no column and cells that are empty in
+a mapped column. For each cell, type a value or pick a saved value from the column's list (up to
+50 distinct values).
+
+- Entered values are applied to a copy of the rows. The preflight check, the data preview and
+  the merge use the same copy. The saved data file does not change.
+- Entered values stay in the memory of the tab only. They are not written to IndexedDB or
+  `localStorage`. A reload, a closed tab or **Clear entered values** removes them. They apply
+  only to the data file that you entered them for.
+- The table lists up to 100 cells (`MAX_FILL_ITEMS`). When more cells are missing or empty, the
+  panel says how many are not listed. Edit the data file for a large batch.
+- Two placeholders on the same column share one cell. A value entered for a placeholder with no
+  column is added to the row under the placeholder name.
+
+`src/lib/data/fill.test.ts` covers the fill items, the applied rows, the pick list and the limits.
 
 ## Data inputs
 

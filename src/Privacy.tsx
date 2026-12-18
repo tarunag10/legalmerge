@@ -176,6 +176,13 @@ export default function Privacy({
                   <code>sessionStorage</code>. It goes away when the tab closes.
                 </li>
                 <li>
+                  <strong>Entered fill values.</strong> Values you type in the guided fill table on
+                  the review step stay in the memory of this tab. The app does not write them to the
+                  data file or to browser storage. They go away when you choose{' '}
+                  <strong>Clear entered values</strong>, reload the page or close the tab. Entered
+                  values apply only to the data file that you entered them for.
+                </li>
+                <li>
                   <strong>Files from older versions.</strong> If an earlier version saved templates
                   or data in <code>localStorage</code>, the app moves them to <code>IndexedDB</code>{' '}
                   once on start, then removes the old keys.

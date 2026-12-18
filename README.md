@@ -62,7 +62,9 @@ the next step. Delete asks for a confirm and can be undone for 5 seconds, Settin
 data" and a session-only switch that skips writes, and a saved template can be exported back to
 its original file. Before a merge, a preflight check lists the template parts, matched and unmatched
 placeholders, conditional branches, repeat row counts, data rules, empty values and repeated
-file names. Green is fine, amber asks first and red blocks. A template can carry a JSON rule
+file names. The review step also has a guided fill table for placeholders with no column and
+empty cells. Entered values stay in the tab memory, do not change the saved data file, and can
+be removed with **Clear entered values**. Green is fine, amber asks first and red blocks. A template can carry a JSON rule
 table (required, date, number, unique or pattern) with a `warn` or `block` level. The CLI takes
 the same table with `--rules <file.json>`, and the report records each rule check.
 The merge engine also expands `{{#if Field}}...{{/if}}`, `{{#unless Field}}...{{/unless}}` and

@@ -560,6 +560,31 @@ export default function Guide({
                 </li>
               </ul>
 
+              <h3>Fill missing values</h3>
+              <p>
+                When a placeholder has no column, or a mapped cell is empty, the review step shows a
+                table of those cells. Type a value in the 'Entered value' box, or pick a saved value
+                from the list when the column already has values.
+              </p>
+              <ul>
+                <li>
+                  The entered value is used in the preflight check and in the merge. The saved data
+                  file does not change.
+                </li>
+                <li>
+                  Entered values stay in this tab only. They apply to one data file, and a reload or
+                  a closed tab clears them.
+                </li>
+                <li>
+                  Choose <strong>Clear entered values</strong> to remove every entered value and go
+                  back to the saved data.
+                </li>
+                <li>
+                  The table lists up to 100 missing or empty cells. For a larger batch, edit the
+                  data file instead.
+                </li>
+              </ul>
+
               <h3>Output file names</h3>
               <p>
                 Set the name with a pattern. {'{{Column}}'} inserts a value and {'{{Index}}'} adds a
@@ -808,6 +833,14 @@ export default function Guide({
                       <td>
                         The placeholder stays as written, for example {'{{Name}}'}. The merge report
                         lists it as an unresolved placeholder.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Guided fill</td>
+                      <td>
+                        The review step lists up to 100 missing or empty cells for typed or picked
+                        values. Entered values stay in the tab and are not saved. A pick list shows
+                        up to 50 saved values.
                       </td>
                     </tr>
                     <tr>
