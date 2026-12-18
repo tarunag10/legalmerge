@@ -11,6 +11,7 @@ Merge options:
   --missing <mode>     What to do when a placeholder has no column:
                        keep (default), blank, or error
   --map <Name=Column>  Use a column for a placeholder. Repeat for more pairs.
+  --rules <file.json>  Data rule table to check every row before the merge
   --strict             Exit with code 1 if a placeholder has no column
   --report [file]      Write merge-report.json to this file
                        (default when no file: <out>/merge-report.json)
@@ -28,6 +29,7 @@ It exits 1 on a mismatch.
 Examples:
   legalmerge merge --template letter.docx --data clients.csv --out out
   legalmerge merge --template letter.docx --data clients.csv --out out --strict --report
+  legalmerge merge --template letter.docx --data clients.csv --out out --rules rules.json
   legalmerge verify --report out/merge-report.json --zip documents.zip`;
 
 export type CliCommand =
@@ -40,6 +42,8 @@ export type CliCommand =
       pattern?: string;
       missing: MissingBehaviour;
       maps: Record<string, string>;
+      /** Path to a JSON data rule table, when given. */
+      rules?: string;
       strict: boolean;
       /** null means no report. An empty string means the default path in --out. */
       report: string | null;
@@ -72,6 +76,7 @@ export function parseCliArgs(argv: string[]): CliCommand {
   let out = '';
   let pattern: string | undefined;
   let missing: MissingBehaviour = 'keep';
+  let rules: string | undefined;
   let strict = false;
   let report: string | null = null;
   const maps: Record<string, string> = {};
@@ -121,6 +126,9 @@ export function parseCliArgs(argv: string[]): CliCommand {
       case '--missing':
         missing = parseMissing(takeValue());
         break;
+      case '--rules':
+        rules = takeValue();
+        break;
       case '--report': {
         if (inline !== undefined) {
           if (!inline) throw new CliUsageError('Option --report needs a file name.');
@@ -156,7 +164,7 @@ export function parseCliArgs(argv: string[]): CliCommand {
   if (!data) throw new CliUsageError('Missing --data <file>.');
   if (!out) throw new CliUsageError('Missing --out <dir>.');
 
-  return { kind: 'merge', template, data, out, pattern, missing, maps, strict, report };
+  return { kind: 'merge', template, data, out, pattern, missing, maps, rules, strict, report };
 }
 
 function parseVerifyArgs(argv: string[]): CliCommand {

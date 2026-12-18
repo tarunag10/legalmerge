@@ -44,6 +44,7 @@ import {
   PACK_TEMPLATE_NAME,
   type TemplatePack,
 } from './lib/packs/pack';
+import { describeRule, parseRuleList, type DataRule } from './lib/rules/rules';
 import { UndoSlot } from './lib/storage/undo';
 import { firstRunChecklist } from './lib/onboarding';
 import { logEvent, recentLogEvents } from './lib/log';
@@ -326,6 +327,8 @@ export default function App({
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editPlaceholders, setEditPlaceholders] = useState('');
+  const [editRules, setEditRules] = useState('');
+  const [editRulesError, setEditRulesError] = useState<string | null>(null);
   const [isReadingPack, setIsReadingPack] = useState(false);
   const [packPreview, setPackPreview] = useState<TemplatePack | null>(null);
   const [packPreviewError, setPackPreviewError] = useState<string | null>(null);
@@ -440,6 +443,7 @@ export default function App({
             rows,
             fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
             mapping: mappingOverrides,
+            ...(template.rules && template.rules.length > 0 ? { rules: template.rules } : {}),
           });
           if (alive) {
             setPreflight(report);
@@ -656,6 +660,8 @@ export default function App({
     setEditingTemplateId(null);
     setEditName('');
     setEditPlaceholders('');
+    setEditRules('');
+    setEditRulesError(null);
   };
 
   const openSettings = () => {
@@ -685,12 +691,23 @@ export default function App({
     setEditingTemplateId(id);
     setEditName(template.name);
     setEditPlaceholders(template.placeholderNames.join(', '));
+    setEditRules(template.rules?.length ? JSON.stringify(template.rules, null, 2) : '');
+    setEditRulesError(null);
   };
 
   const handleSaveEdit = async () => {
     if (!editingTemplateId || !editName.trim()) return;
     const existing = templates.find((t) => t.id === editingTemplateId);
     if (!existing) return;
+
+    let rules: DataRule[];
+    try {
+      rules = parseRuleList(editRules);
+    } catch (error) {
+      setEditRulesError(toUserMessage(error));
+      return;
+    }
+    setEditRulesError(null);
 
     const updated: StoredTemplate = {
       ...existing,
@@ -700,6 +717,8 @@ export default function App({
         .map((p) => p.trim())
         .filter((p) => p),
     };
+    if (rules.length > 0) updated.rules = rules;
+    else delete updated.rules;
 
     if (!sessionOnly) {
       try {
@@ -877,6 +896,7 @@ export default function App({
       name: pack.manifest.name,
       originalName: PACK_TEMPLATE_NAME,
       placeholderNames: pack.detectedPlaceholders,
+      ...(pack.manifest.rules ? { rules: pack.manifest.rules } : {}),
       createdAt: Date.now(),
       size: bytes.length,
       bytes: new Blob([bytes], { type: DOCX_MIME }),
@@ -921,7 +941,11 @@ export default function App({
     setIsExportingPack(true);
     try {
       const bytes = new Uint8Array(await template.bytes.arrayBuffer());
-      const zip = await buildTemplatePack({ template: bytes, manifest: packExportFields });
+      const zip = await buildTemplatePack({
+        template: bytes,
+        manifest: packExportFields,
+        rules: template.rules ?? [],
+      });
       downloadBytes(zip, packFileName(packExportFields.name), 'application/zip');
       logEvent('pack:exported');
       closePackExport();
@@ -2543,7 +2567,10 @@ export default function App({
           <h2 id="edit-title" className="dialog-title">
             Edit template
           </h2>
-          <p className="dialog-text">Change the name or the placeholder note.</p>
+          <p className="dialog-text">
+            Change the name, the placeholder note or the data rules. Data rules check the rows
+            before each merge and run no code.
+          </p>
           <div className="stack-sm" style={{ marginBottom: 20 }}>
             <label className="label" htmlFor="edit-name">
               Template name
@@ -2567,6 +2594,27 @@ export default function App({
               className="field"
               placeholder="ClientName, CaseNumber"
             />
+            <label className="label" htmlFor="edit-rules">
+              Data rules (JSON, optional)
+            </label>
+            <textarea
+              id="edit-rules"
+              value={editRules}
+              onChange={(e) => setEditRules(e.target.value)}
+              className="field field-mono"
+              rows={4}
+              spellCheck={false}
+              placeholder='[{"kind": "required", "column": "ClientName", "level": "block"}]'
+            />
+            <p className="field-hint">
+              Leave empty for no rules. Kinds: required, date, number, unique and pattern.
+            </p>
+            {editRulesError && (
+              <div role="alert" className="notice notice-danger">
+                <Icon name="alert" size={15} />
+                <p>{editRulesError}</p>
+              </div>
+            )}
           </div>
           <div className="btn-group">
             <button
@@ -2606,6 +2654,20 @@ export default function App({
             <p className="check-detail">Licence: {packPreview.manifest.licence}</p>
             <p className="check-detail">Author: {packPreview.manifest.author}</p>
             <p className="check-detail">Tests run: {packPreview.manifest.testsRun}</p>
+            {packPreview.manifest.rules && packPreview.manifest.rules.length > 0 && (
+              <div>
+                <p className="label">Data rules</p>
+                <ul className="check-list">
+                  {packPreview.manifest.rules.map((rule, index) => (
+                    <li key={`${rule.kind}-${rule.column}-${index}`} className="check-row">
+                      <p className="check-title">
+                        {describeRule(rule)} · {rule.level}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="chips">
               {packPreview.detectedPlaceholders.slice(0, 12).map((name) => (
                 <span key={name} className="chip chip-mono">

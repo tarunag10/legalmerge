@@ -9,11 +9,26 @@ import { inspectTemplate } from '../docx/validate';
 import type { MergeRow } from './engine';
 import { expandFileName } from './naming';
 import type { MergeReportPreflight } from './report';
+import {
+  describeRuleCheck,
+  evaluateDataRules,
+  type DataRule,
+  type DataRuleCheck,
+} from '../rules/rules';
 
 export type PreflightStatus = 'ok' | 'warn' | 'block';
 
 export type PreflightCheck = {
-  id: 'parts' | 'placeholders' | 'unmatched' | 'empty' | 'extra' | 'names' | 'rows' | 'blocks';
+  id:
+    | 'parts'
+    | 'placeholders'
+    | 'unmatched'
+    | 'empty'
+    | 'extra'
+    | 'names'
+    | 'rows'
+    | 'blocks'
+    | 'rules';
   status: PreflightStatus;
   title: string;
   detail: string;
@@ -53,6 +68,8 @@ export type PreflightReport = {
   duplicateFileNames: string[];
   branches: PreflightBranch[];
   repeatBlocks: PreflightRepeat[];
+  /** One check for each declared data rule, in rule order. */
+  ruleChecks: DataRuleCheck[];
   rowCount: number;
   /** All columns in the data file, in file order. */
   columns: string[];
@@ -70,6 +87,8 @@ export type PreflightInput = {
   mapping?: MappingOverrides;
   /** Conditional branches and repeat blocks found in the template. */
   blocks?: TemplateBlockSummary[];
+  /** Data rules saved with the template or the pack. */
+  rules?: DataRule[];
 };
 
 const MAX_LISTED_ROW_COUNTS = 20;
@@ -163,6 +182,7 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
         totalItems: rowCounts.reduce((sum, count) => sum + count, 0),
       };
     });
+  const ruleChecks = evaluateDataRules(input.rules ?? [], input.columns, input.rows);
   const checks: PreflightCheck[] = [];
 
   checks.push({
@@ -229,6 +249,26 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     });
   }
 
+  if (ruleChecks.length > 0) {
+    const failedRules = ruleChecks.filter((check) => check.status === 'fail');
+    const blocked = failedRules.some((check) => check.level === 'block');
+    checks.push({
+      id: 'rules',
+      status: failedRules.length === 0 ? 'ok' : blocked ? 'block' : 'warn',
+      title:
+        failedRules.length === 0
+          ? `${ruleChecks.length} data ${ruleChecks.length === 1 ? 'rule' : 'rules'} passed`
+          : `${failedRules.length} data ${failedRules.length === 1 ? 'rule' : 'rules'} failed`,
+      detail:
+        failedRules.length === 0
+          ? 'Every row meets the rule table.'
+          : blocked
+            ? 'A rule with level block failed. Fix the rows, or change the rule level.'
+            : 'Fix the rows, or merge anyway. The report records each rule check.',
+      names: failedRules.map(describeRuleCheck),
+    });
+  }
+
   if (unmatched.length > 0) {
     checks.push({
       id: 'unmatched',
@@ -289,6 +329,7 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     duplicateFileNames,
     branches,
     repeatBlocks,
+    ruleChecks,
     rowCount: input.rows.length,
     columns: [...input.columns],
     mapping,
@@ -310,13 +351,16 @@ export function toReportPreflight(report: PreflightReport): MergeReportPreflight
         detail: check.detail,
         ...(check.names && check.names.length > 0 ? { names: check.names } : {}),
       })),
+    ...(report.ruleChecks.length > 0 ? { rules: report.ruleChecks } : {}),
   };
 }
 
 /** Why the merge is blocked, in one sentence. Null when it can go ahead. */
 export function blockReason(report: PreflightReport): string | null {
   const check = report.checks.find((item) => item.status === 'block');
-  return check ? `${check.title}. ${check.detail}` : null;
+  if (!check) return null;
+  const names = check.names && check.names.length > 0 ? ` ${check.names.join('; ')}.` : '';
+  return `${check.title}. ${check.detail}${names}`;
 }
 
 /** Read the template and build the report for one data set. */

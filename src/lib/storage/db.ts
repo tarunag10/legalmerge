@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { DataRule } from '../rules/rules';
 
 export const DB_NAME = 'legalmerge';
 export const DB_VERSION = 2;
@@ -13,6 +14,8 @@ export type StoredTemplate = {
   name: string;
   originalName: string;
   placeholderNames: string[];
+  /** Optional data rule table saved with the template. Absent means no rules. */
+  rules?: DataRule[];
   createdAt: number;
   /** Size of the .docx in bytes. Used to show the file size. */
   size: number;

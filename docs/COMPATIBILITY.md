@@ -12,6 +12,7 @@ in [EVALS.md](EVALS.md).
 | Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.                                                                                                           |
 | Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.                                                                                                   |
 | Template pack       | `template.docx`, `pack.json`, optional `sample.csv` and `README.md` only. 20,000 entries and 200 MB uncompressed. `pack.json` version 1.                                                       |
+| Data rules          | Optional JSON rule table per template, pack or `--rules` file. Up to 100 rules. Kinds: `required`, `date`, `number`, `unique`, `pattern`. Pattern up to 200 characters.                        |
 | Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows.                                                                                                  |
 | Placeholders        | `{{Name}}` plus `{{#if Field}}`, `{{#unless Field}}` and `{{#each Field}}` blocks. No nesting of blocks over the same paragraph range or table row. Native Word `MERGEFIELD` is not supported. |
 | Missing column      | The placeholder stays as written. The report lists it as `UNRESOLVED_PLACEHOLDER`.                                                                                                             |
@@ -82,14 +83,41 @@ A template pack is a ZIP that shares one tested template. It holds `template.doc
 | ZIP limits          | 20,000 entries and 200 MB total uncompressed size. Larger packs are rejected with `PACK_TOO_LARGE`.                                                                                              |
 | Entry names         | Only the four names above at the top level. Absolute paths, backslashes, control characters and `..` are rejected.                                                                               |
 | File caps           | `pack.json` up to 64 KB, `README.md` up to 256 KB and `sample.csv` up to 5 MB.                                                                                                                   |
-| `pack.json` version | Must be `packVersion: 1`. The fields `name`, `version`, `licence`, `author`, `placeholders` and `testsRun` are required.                                                                         |
+| `pack.json` version | Must be `packVersion: 1`. The fields `name`, `version`, `licence`, `author`, `placeholders` and `testsRun` are required. `rules` is optional.                                                    |
 | Placeholders        | The list in `pack.json` must match the data names in `template.docx`: placeholders and block fields. Letter case and order do not matter. Closing tags, `{{.}}` and `{{@index}}` are not listed. |
 | Template            | Checked with the same `.docx` validation as an upload. A corrupt or renamed file is rejected.                                                                                                    |
 | Sample data         | `sample.csv` must parse as a data file. The preview shows its columns and row count. It is not saved.                                                                                            |
-| Import              | The app shows a preview first. Only `template.docx` is saved, as a template in IndexedDB.                                                                                                        |
+| Import              | The app shows a preview first. Only `template.docx` and the rule table from `pack.json` are saved, as a template in IndexedDB.                                                                   |
 
 `src/lib/packs/pack.test.ts` covers the rules above, and `tests/e2e/pack.spec.ts` covers the
 preview, save and export flows in the browser.
+
+## Data rules
+
+A data rule table checks each data column before the merge. It is plain JSON data and runs no
+code. A template holds its table through **Edit template** (and saves it with the template),
+a pack holds it in `pack.json` under the optional `rules` list, and the CLI reads it with
+`--rules <file.json>`.
+
+| Kind       | Pass rule                                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `required` | The trimmed value is not empty.                                                                                                                |
+| `date`     | A real calendar date in one of `YYYY-MM-DD`, `YYYY/MM/DD`, `DD/MM/YYYY`, `MM/DD/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`. Empty cells pass.           |
+| `number`   | A plain decimal number inside the inclusive `min` and `max` bounds (either optional). Empty cells pass.                                        |
+| `unique`   | No earlier row has the same trimmed value. Empty cells pass.                                                                                   |
+| `pattern`  | The trimmed value matches the regular expression as written. Empty cells pass. At most 200 characters; no repeat of a group that has a repeat. |
+
+Rules:
+
+- Each rule has `kind`, `column` and an optional `level` of `warn` (default) or `block`. `column`
+  matches with no regard to case, spaces or underscores.
+- A failed `warn` rule is an amber preflight warning. The merge can go ahead and the warning is
+  in the report.
+- A failed `block` rule is red. The app shows why and the CLI exits 1 before it writes files.
+- A rule whose column is not in the data fails with a message. No rule runs code.
+- The preflight lists the failed rules with the count and up to 20 failing row numbers.
+  `merge-report.json` records every rule check, passed or failed, in `preflight.rules`.
+- A bad rule table is rejected with `RULE_INVALID`, or `PACK_INVALID` inside `pack.json`.
 
 ## Data inputs
 

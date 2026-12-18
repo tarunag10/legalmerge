@@ -1,6 +1,7 @@
 import { AppError } from '../errors';
 import type { MergeIssue, MergeIssueCode, MissingBehaviour } from '../docx/merge';
 import type { MergeRow, MergeTraceEntry } from './engine';
+import type { DataRuleCheck } from '../rules/rules';
 import { APP_VERSION } from '../version';
 
 /** Shown in the UI footer and in every report. Comes from package.json. */
@@ -30,6 +31,8 @@ export type MergeReportPreflightWarning = {
 export type MergeReportPreflight = {
   status: 'ok' | 'warn' | 'block';
   warnings: MergeReportPreflightWarning[];
+  /** One entry per declared data rule, in rule order. Absent when there are no rules. */
+  rules?: DataRuleCheck[];
 };
 
 export type MergeReport = {

@@ -8,6 +8,7 @@ import { runMergeJob } from '../../../src/lib/merge/job';
 import { blockReason, buildPreflight, toReportPreflight } from '../../../src/lib/merge/preflight';
 import { REPORT_FILE_NAME } from '../../../src/lib/merge/report';
 import { verifyReportAndZip } from '../../../src/lib/merge/verify';
+import { validateDataRules, type DataRule } from '../../../src/lib/rules/rules';
 import { CliInputError, CliUsageError, parseCliArgs, USAGE, type CliCommand } from './args';
 
 export type CliIo = {
@@ -38,11 +39,24 @@ async function runMerge(
   const dataset = await parseDataBytes(dataBytes, basename(command.data));
   const pattern = command.pattern?.trim() || DEFAULT_FILE_NAME_PATTERN;
 
+  let rules: DataRule[] | undefined;
+  if (command.rules) {
+    const rulesBytes = await readInput(command.rules, 'rules file');
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(new TextDecoder().decode(rulesBytes));
+    } catch {
+      throw new CliInputError(`The rules file is not valid JSON: ${command.rules}`);
+    }
+    rules = validateDataRules(parsed);
+  }
+
   const preflight = await buildPreflight(templateBytes, {
     columns: dataset.columns,
     rows: dataset.rows,
     fileNamePattern: pattern,
     mapping: command.maps,
+    ...(rules ? { rules } : {}),
   });
 
   for (const placeholder of Object.keys(command.maps)) {

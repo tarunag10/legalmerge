@@ -91,6 +91,69 @@ describe('buildTemplatePack and readTemplatePack', () => {
     expect(pack.readme).toContain('Merged 3 rows with no issues.');
   });
 
+  it('round-trips a data rule table in pack.json and the README', async () => {
+    const template = await buildSampleTemplate();
+    const rules = [
+      { kind: 'required' as const, column: 'ClientName', level: 'block' as const },
+      { kind: 'unique' as const, column: 'Reference', level: 'warn' as const },
+    ];
+    const zip = await buildTemplatePack({ template, manifest: MANIFEST, rules });
+    const inner = await JSZip.loadAsync(zip);
+    const manifest = JSON.parse(await inner.file('pack.json')!.async('string')) as Record<
+      string,
+      unknown
+    >;
+    expect(manifest.rules).toEqual(rules);
+
+    const pack = await readTemplatePack(zip);
+    expect(pack.manifest.rules).toEqual(rules);
+    expect(pack.readme).toContain('## Data rules');
+    expect(pack.readme).toContain('- required ClientName (block)');
+    expect(pack.readme).toContain('- unique Reference (warn)');
+  });
+
+  it('leaves out the rules field when a pack has no rules', async () => {
+    const template = await buildSampleTemplate();
+    const zip = await buildTemplatePack({ template, manifest: MANIFEST, rules: [] });
+    const pack = await readTemplatePack(zip);
+    expect(pack.manifest.rules).toBeUndefined();
+    expect('rules' in pack.manifest).toBe(false);
+    expect(pack.readme).not.toContain('## Data rules');
+  });
+
+  it('rejects a bad rule table in pack.json', async () => {
+    await expectPackError(
+      readTemplatePack(await packZip({ 'pack.json': manifestJson({ rules: 'required' }) })),
+      'PACK_INVALID',
+      'pack.json rules cannot be used',
+    );
+    await expectPackError(
+      readTemplatePack(
+        await packZip({ 'pack.json': manifestJson({ rules: [{ kind: 'date', column: 'X' }] }) }),
+      ),
+      'PACK_INVALID',
+      'needs a format',
+    );
+  });
+
+  it('reads rules from pack.json and treats an empty list as no rules', async () => {
+    const withRules = await readTemplatePack(
+      await packZip({
+        'pack.json': manifestJson({
+          rules: [{ kind: 'pattern', column: 'Reference', pattern: '^[A-Z]{2}-\\d$' }],
+        }),
+      }),
+    );
+    expect(withRules.manifest.rules).toEqual([
+      { kind: 'pattern', column: 'Reference', level: 'warn', pattern: '^[A-Z]{2}-\\d$' },
+    ]);
+
+    const emptyRules = await readTemplatePack(
+      await packZip({ 'pack.json': manifestJson({ rules: [] }) }),
+    );
+    expect(emptyRules.manifest.rules).toBeUndefined();
+  });
+
   it('gives the same bytes for the same input', async () => {
     const template = await buildSampleTemplate();
     const first = await buildTemplatePack({ template, manifest: MANIFEST });

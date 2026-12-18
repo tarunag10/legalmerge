@@ -30,6 +30,15 @@ The project follows [Semantic Versioning](https://semver.org/).
   per row. Block fields count as placeholders in mapping, packs and the CLI. Broken or
   conflicting block tags stop the template with `TEMPLATE_INVALID`. `algorithmVersion` is
   now `2`.
+- Data rules check: a template or a template pack can hold a small JSON rule table that checks
+  each data column before merge. Rule kinds are `required`, `date` (one of six fixed formats),
+  `number` (optional `min` and `max`), `unique` and `pattern` (a bounded regular expression).
+  Each rule has a `level`: `warn` asks first, `block` stops the merge. Rules are data only and
+  run no code. **Edit template** has a field for the rule table, `pack.json` has an optional
+  `rules` list, and the CLI has `--rules <file.json>`. The preflight shows a passes or fails
+  count with failing row numbers. `merge-report.json` records every rule check in
+  `preflight.rules`: kind, column, level, status, failure count and up to 20 failing row
+  numbers. A rule naming a column that is not in the data fails with a message.
 
 ## [0.1.0] - 2026-12-15
 

@@ -152,7 +152,8 @@ export default function Privacy({
                   <strong>Saved templates.</strong> The original <code>.docx</code> file, as a
                   binary blob in the browser database <code>IndexedDB</code>. The database is named{' '}
                   <code>legalmerge</code> and the store is named <code>templates</code>. It also
-                  holds the template name, the placeholder list and the save time.
+                  holds the template name, the placeholder list, the optional data rule table and
+                  the save time.
                 </li>
                 <li>
                   <strong>Saved data files.</strong> The column names and the rows as JSON text, in
@@ -161,10 +162,11 @@ export default function Privacy({
                 </li>
                 <li>
                   <strong>Template packs.</strong> A pack ZIP is read in this browser. When you save
-                  the template from the preview, only <code>template.docx</code>, its name and its
-                  placeholder list go into the <code>templates</code> store. <code>sample.csv</code>
-                  , <code>README.md</code> and the rest of the pack are not stored. Export builds
-                  the ZIP in this browser and downloads it.
+                  the template from the preview, only <code>template.docx</code>, its name, its
+                  placeholder list and the rule table from <code>pack.json</code> go into the{' '}
+                  <code>templates</code> store. <code>sample.csv</code>, <code>README.md</code> and
+                  the rest of the pack are not stored. Export builds the ZIP in this browser and
+                  downloads it.
                 </li>
                 <li>
                   <strong>Small settings.</strong> The theme choice (<code>legalmerge_theme</code>)

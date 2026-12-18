@@ -8,6 +8,7 @@ export type AppErrorCode =
   | 'STORAGE_FAILED'
   | 'DOCX_TOO_LARGE'
   | 'TEMPLATE_INVALID'
+  | 'RULE_INVALID'
   | 'PACK_INVALID'
   | 'PACK_TOO_LARGE'
   | 'MERGE_FAILED'

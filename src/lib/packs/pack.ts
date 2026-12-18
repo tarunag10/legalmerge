@@ -3,6 +3,7 @@ import { decodeText, parseCsv } from '../data/csv';
 import { inspectTemplate } from '../docx/validate';
 import { AppError } from '../errors';
 import { sanitizeFileNamePart } from '../merge/naming';
+import { describeRule, validateDataRules, type DataRule } from '../rules/rules';
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, isUnsafeZipPath } from '../zip';
 
 export const PACK_FORMAT_VERSION = 1;
@@ -42,6 +43,8 @@ export type TemplatePackManifest = {
   author: string;
   placeholders: string[];
   testsRun: string;
+  /** Optional data rule table. Absent when the pack declares no rules. */
+  rules?: DataRule[];
 };
 
 export type TemplatePackSample = {
@@ -66,6 +69,8 @@ export type PackManifestFields = Pick<
 export type BuildTemplatePackInput = {
   template: Uint8Array;
   manifest: PackManifestFields;
+  /** Optional data rule table saved in pack.json. */
+  rules?: DataRule[];
   /** Optional sample data. It must parse as a CSV file. */
   sampleCsv?: string;
   /** Optional README text. A short one is written when it is missing. */
@@ -165,6 +170,18 @@ export function validatePackManifest(raw: unknown): TemplatePackManifest {
     placeholders.push(trimmed);
   }
 
+  let rules: DataRule[] | undefined;
+  if (value.rules !== undefined) {
+    let parsedRules: DataRule[];
+    try {
+      parsedRules = validateDataRules(value.rules);
+    } catch (error) {
+      const detail = error instanceof AppError ? error.message : 'The rules are not valid.';
+      throw invalidManifest(`pack.json rules cannot be used. ${detail}`);
+    }
+    if (parsedRules.length > 0) rules = parsedRules;
+  }
+
   return {
     packVersion: PACK_FORMAT_VERSION,
     name,
@@ -173,6 +190,7 @@ export function validatePackManifest(raw: unknown): TemplatePackManifest {
     author,
     placeholders,
     testsRun,
+    ...(rules ? { rules } : {}),
   };
 }
 
@@ -193,7 +211,7 @@ function listNames(names: string[]): string {
 
 function defaultReadme(manifest: TemplatePackManifest): string {
   const placeholders = manifest.placeholders.map((name) => `- {{${name}}}`).join('\n');
-  return [
+  const lines = [
     `# ${manifest.name}`,
     '',
     'Template pack for LegalMerge.',
@@ -206,11 +224,17 @@ function defaultReadme(manifest: TemplatePackManifest): string {
     '',
     placeholders,
     '',
-    '## Tests run',
-    '',
-    manifest.testsRun,
-    '',
-  ].join('\n');
+  ];
+  if (manifest.rules && manifest.rules.length > 0) {
+    lines.push(
+      '## Data rules',
+      '',
+      ...manifest.rules.map((rule) => `- ${describeRule(rule)} (${rule.level})`),
+      '',
+    );
+  }
+  lines.push('## Tests run', '', manifest.testsRun, '');
+  return lines.join('\n');
 }
 
 /** A safe download name for a pack, for example `engagement-letter-pack.zip`. */
@@ -394,6 +418,7 @@ export async function buildTemplatePack(input: BuildTemplatePackInput): Promise<
     packVersion: PACK_FORMAT_VERSION,
     ...input.manifest,
     placeholders: detection.placeholders,
+    ...(input.rules && input.rules.length > 0 ? { rules: input.rules } : {}),
   });
 
   const zip = new JSZip();

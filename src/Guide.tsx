@@ -358,6 +358,49 @@ export default function Guide({
                 </li>
               </ul>
 
+              <h3>Data rules</h3>
+              <p>
+                A saved template can hold a small rule table. The preflight checks every row against
+                the rules before the merge. Rules are plain data and run no code. Open{' '}
+                <strong>Edit</strong> on a template to change its rules. Leave the field empty for
+                no rules.
+              </p>
+              <div className="code-block">
+                <p>{'['}</p>
+                <p>{'  {"kind": "required", "column": "ClientName", "level": "block"},'}</p>
+                <p>{'  {"kind": "date", "column": "Date", "format": "YYYY-MM-DD"},'}</p>
+                <p>{'  {"kind": "number", "column": "Amount", "min": 0},'}</p>
+                <p>{'  {"kind": "unique", "column": "Reference"},'}</p>
+                <p>
+                  {'  {"kind": "pattern", "column": "Reference", "pattern": "^[A-Z]{2}-\\d{3}$"}'}
+                </p>
+                <p>{']'}</p>
+              </div>
+              <ul>
+                <li>
+                  Kinds are <code>required</code>, <code>date</code>, <code>number</code>,{' '}
+                  <code>unique</code> and <code>pattern</code>. Each rule names one column.
+                </li>
+                <li>
+                  <strong>warn</strong> (the default) shows an amber warning and still lets you
+                  merge. <strong>block</strong> shows a red check and stops the merge.
+                </li>
+                <li>
+                  Empty cells pass every kind except <code>required</code>. A date must be a real
+                  calendar date in the format you give. A number is a plain decimal number inside
+                  the limits. A unique check fails on the second row with the same value.
+                </li>
+                <li>
+                  A pattern is a regular expression of up to 200 characters. Use ^ and $ for the
+                  whole value. A pattern that repeats a group with a repeat inside, like (a+)+, is
+                  rejected.
+                </li>
+                <li>
+                  A rule for a column that is not in the data fails with a plain message. The merge
+                  report records every rule check, passed or failed.
+                </li>
+              </ul>
+
               <h3>Add the file</h3>
               <ol>
                 <li>Drop the .docx on the upload area, or click it to choose a file.</li>
@@ -499,8 +542,8 @@ export default function Guide({
 
               <p>
                 Before the merge, the app checks the pair and lists what it found: template parts,
-                placeholders, conditional branches, repeat row counts, columns with no match, empty
-                values and repeated file names.
+                placeholders, conditional branches, repeat row counts, data rules, columns with no
+                match, empty values and repeated file names.
               </p>
               <ul>
                 <li>
@@ -753,6 +796,14 @@ export default function Guide({
                       </td>
                     </tr>
                     <tr>
+                      <td>Data rules</td>
+                      <td>
+                        Optional JSON rule table per template, pack or CLI rules file. Up to 100
+                        rules: required, date, number, unique or pattern. A pattern is up to 200
+                        characters. Rules run no code.
+                      </td>
+                    </tr>
+                    <tr>
                       <td>Missing column</td>
                       <td>
                         The placeholder stays as written, for example {'{{Name}}'}. The merge report
@@ -855,6 +906,15 @@ export default function Guide({
                         {'{{#if Field}}'}, {'{{#unless Field}}'} and {'{{#each Field}}'} with{' '}
                         {'{{.}}'} and {'{{@index}}'}. Unit tests cover inline, paragraph, table row
                         and nested blocks.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Data rules</td>
+                      <td>Supported</td>
+                      <td>
+                        Optional rule table saved with the template or in a pack. The preflight
+                        shows failed rules and the report records every rule check. Unit tests cover
+                        each rule kind.
                       </td>
                     </tr>
                     <tr>

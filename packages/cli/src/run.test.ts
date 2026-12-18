@@ -115,6 +115,117 @@ describe('legalmerge CLI', () => {
     expect(report.preflight).toEqual({ status: 'ok', warnings: [] });
   });
 
+  it('checks a rules file and records each rule check in the report', async () => {
+    const outDir = join(dir, 'out-rules-warn');
+    const rulesPath = join(dir, 'rules-warn.json');
+    await writeFile(
+      rulesPath,
+      JSON.stringify([
+        { kind: 'required', column: 'Client Name', level: 'warn' },
+        { kind: 'number', column: 'Reference', min: 0, level: 'warn' },
+      ]),
+    );
+
+    const result = await run([
+      'merge',
+      '--template',
+      templatePath,
+      '--data',
+      dataPath,
+      '--out',
+      outDir,
+      '--rules',
+      rulesPath,
+      '--report',
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(result.out).toContain('Preflight: 1 warning');
+    expect(result.out).toContain('1 data rule failed');
+    const report = JSON.parse(await readFile(join(outDir, 'merge-report.json'), 'utf8'));
+    expect(report.preflight.rules).toEqual([
+      {
+        kind: 'required',
+        column: 'Client Name',
+        level: 'warn',
+        status: 'pass',
+        failureCount: 0,
+        failedRows: [],
+      },
+      {
+        kind: 'number',
+        column: 'Reference',
+        level: 'warn',
+        min: 0,
+        status: 'fail',
+        failureCount: 3,
+        failedRows: [1, 2, 3],
+      },
+    ]);
+  });
+
+  it('blocks the merge when a block rule fails and exits 1', async () => {
+    const outDir = join(dir, 'out-rules-block');
+    const badData = join(dir, 'bad-refs.csv');
+    await writeFile(badData, 'Client Name,Matter,Reference\nAda,Lease,A-1\nBo,Sale,A-1\n');
+    const rulesPath = join(dir, 'rules-block.json');
+    await writeFile(
+      rulesPath,
+      JSON.stringify([{ kind: 'unique', column: 'Reference', level: 'block' }]),
+    );
+
+    const result = await run([
+      'merge',
+      '--template',
+      templatePath,
+      '--data',
+      badData,
+      '--out',
+      outDir,
+      '--rules',
+      rulesPath,
+    ]);
+
+    expect(result.code).toBe(1);
+    expect(result.err).toContain('1 data rule failed');
+    expect(result.err).toContain('unique Reference: 1 row fails (row 2)');
+    expect(await readdir(outDir).catch(() => [])).toEqual([]);
+  });
+
+  it('reports a bad rules file with exit code 1', async () => {
+    const notJson = join(dir, 'rules-bad.json');
+    await writeFile(notJson, '{oops');
+    const badJson = await run([
+      'merge',
+      '--template',
+      templatePath,
+      '--data',
+      dataPath,
+      '--out',
+      join(dir, 'out-rules-bad'),
+      '--rules',
+      notJson,
+    ]);
+    expect(badJson.code).toBe(1);
+    expect(badJson.err).toContain('rules file is not valid JSON');
+
+    const badRule = join(dir, 'rules-unknown-kind.json');
+    await writeFile(badRule, JSON.stringify([{ kind: 'formula', column: 'A' }]));
+    const badKind = await run([
+      'merge',
+      '--template',
+      templatePath,
+      '--data',
+      dataPath,
+      '--out',
+      join(dir, 'out-rules-bad'),
+      '--rules',
+      badRule,
+    ]);
+    expect(badKind.code).toBe(1);
+    expect(badKind.err).toContain('needs a kind');
+  });
+
   it('gives identical bytes and report on two runs', async () => {
     const args = (outDir: string, reportPath: string) => [
       'merge',

@@ -238,6 +238,81 @@ describe('buildPreflightReport', () => {
     expect(report.repeatBlocks).toEqual([{ field: 'Items', rowCounts: [2, 0], totalItems: 2 }]);
   });
 
+  it('passes a rule table when every row meets the rules', () => {
+    const report = buildPreflightReport(
+      input({
+        rules: [
+          { kind: 'required', column: 'ClientName', level: 'warn' },
+          { kind: 'unique', column: 'CaseNumber', level: 'warn' },
+        ],
+      }),
+    );
+
+    expect(report.status).toBe('ok');
+    expect(report.ruleChecks).toHaveLength(2);
+    expect(report.ruleChecks.every((check) => check.status === 'pass')).toBe(true);
+    const check = report.checks.find((item) => item.id === 'rules');
+    expect(check?.status).toBe('ok');
+    expect(check?.title).toBe('2 data rules passed');
+  });
+
+  it('warns when a warn rule fails and lists the failing rows', () => {
+    const report = buildPreflightReport(
+      input({
+        rules: [{ kind: 'required', column: 'CaseNumber', level: 'warn' }],
+        rows: [
+          { ClientName: 'Ada', CaseNumber: 'A-1' },
+          { ClientName: 'Bob', CaseNumber: ' ' },
+        ],
+      }),
+    );
+
+    expect(report.status).toBe('warn');
+    expect(report.canMerge).toBe(true);
+    expect(report.needsConfirm).toBe(true);
+    const check = report.checks.find((item) => item.id === 'rules');
+    expect(check?.status).toBe('warn');
+    expect(check?.title).toBe('1 data rule failed');
+    expect(check?.names).toEqual(['required CaseNumber: 1 row fails (row 2)']);
+  });
+
+  it('blocks the merge when a block rule fails', () => {
+    const report = buildPreflightReport(
+      input({
+        rows: [{ ClientName: '', CaseNumber: 'A-1' }],
+        rules: [
+          { kind: 'required', column: 'ClientName', level: 'block' },
+          { kind: 'unique', column: 'CaseNumber', level: 'warn' },
+        ],
+      }),
+    );
+
+    expect(report.status).toBe('block');
+    expect(report.canMerge).toBe(false);
+    expect(report.checks.find((item) => item.id === 'rules')?.status).toBe('block');
+    expect(blockReason(report)).toContain('1 data rule failed');
+  });
+
+  it('fails a rule whose column is not in the data', () => {
+    const report = buildPreflightReport(
+      input({ rules: [{ kind: 'number', column: 'Ghost', min: 0, level: 'warn' }] }),
+    );
+
+    expect(report.status).toBe('warn');
+    expect(report.ruleChecks[0]).toMatchObject({
+      status: 'fail',
+      failureCount: 0,
+      problem: 'column "Ghost" is not in the data',
+    });
+  });
+
+  it('has no rule check when the template has no rules', () => {
+    const report = buildPreflightReport(input());
+
+    expect(report.ruleChecks).toEqual([]);
+    expect(report.checks.map((check) => check.id)).not.toContain('rules');
+  });
+
   it('has no block check when the template has no blocks', () => {
     const report = buildPreflightReport(input());
 
@@ -266,6 +341,43 @@ describe('toReportPreflight', () => {
       status: 'ok',
       warnings: [],
     });
+  });
+
+  it('records every rule check in the report preflight, pass or fail', () => {
+    const report = buildPreflightReport(
+      input({
+        rules: [
+          { kind: 'required', column: 'ClientName', level: 'warn' },
+          { kind: 'unique', column: 'CaseNumber', level: 'block' },
+        ],
+        rows: [
+          { ClientName: 'Ada', CaseNumber: 'A-1' },
+          { ClientName: 'Bob', CaseNumber: 'A-1' },
+        ],
+      }),
+    );
+    const saved = toReportPreflight(report);
+
+    expect(saved.status).toBe('block');
+    expect(saved.rules).toEqual([
+      {
+        kind: 'required',
+        column: 'ClientName',
+        level: 'warn',
+        status: 'pass',
+        failureCount: 0,
+        failedRows: [],
+      },
+      {
+        kind: 'unique',
+        column: 'CaseNumber',
+        level: 'block',
+        status: 'fail',
+        failureCount: 1,
+        failedRows: [2],
+      },
+    ]);
+    expect(saved.warnings.map((warning) => warning.id)).not.toContain('rules');
   });
 });
 
@@ -301,6 +413,29 @@ describe('buildPreflight', () => {
     expect(report.placeholders).toEqual(['Name', 'Case']);
     expect(report.unmatched).toEqual(['Case']);
     expect(report.status).toBe('warn');
+  });
+
+  it('applies the rules given with the template to the rows', async () => {
+    const template = await buildDocx({
+      'word/document.xml': docXml(para(run('Dear {{Name}}'))),
+    });
+
+    const report = await buildPreflight(template, {
+      columns: ['Name', 'Ref'],
+      rows: [
+        { Name: 'Ada', Ref: 'A-1' },
+        { Name: 'Bob', Ref: 'A-1' },
+      ],
+      fileNamePattern: '{{Name}}',
+      rules: [{ kind: 'unique', column: 'Ref', level: 'block' }],
+    });
+
+    expect(report.status).toBe('block');
+    expect(report.ruleChecks[0]).toMatchObject({
+      status: 'fail',
+      failureCount: 1,
+      failedRows: [2],
+    });
   });
 
   it('reads the blocks from the template and counts each branch for the rows', async () => {

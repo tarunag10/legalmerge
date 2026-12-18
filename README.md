@@ -3,7 +3,8 @@
 Client-side mail merge for Word templates. Upload a `.docx` with `{{placeholders}}` and
 optional `{{#if}}`, `{{#unless}}` and `{{#each}}` blocks, add
 `.csv`, `.tsv` or `.xlsx` data, generate one document per row, download as individual files or
-a ZIP. All processing stays in the browser.
+a ZIP. An optional data rule table checks each column before merge. All processing stays in the
+browser.
 
 Stack: React 19, TypeScript, Vite 7, Tailwind CSS 4, JSZip. Static deploy on Vercel. Current
 version: 0.1.0.
@@ -60,16 +61,18 @@ quota. Saved files from older versions move over once on start. A failed save sh
 the next step. Delete asks for a confirm and can be undone for 5 seconds, Settings has "Delete all
 data" and a session-only switch that skips writes, and a saved template can be exported back to
 its original file. Before a merge, a preflight check lists the template parts, matched and unmatched
-placeholders, conditional branches, repeat row counts, empty values and repeated file names.
-Green is fine, amber asks first and red blocks.
+placeholders, conditional branches, repeat row counts, data rules, empty values and repeated
+file names. Green is fine, amber asks first and red blocks. A template can carry a JSON rule
+table (required, date, number, unique or pattern) with a `warn` or `block` level. The CLI takes
+the same table with `--rules <file.json>`, and the report records each rule check.
 The merge engine also expands `{{#if Field}}...{{/if}}`, `{{#unless Field}}...{{/unless}}` and
 `{{#each Field}}...{{/each}}` blocks (with `{{.}}` and `{{@index}}`) inline, across paragraphs
 and across table rows. The result list has a search box, the merged text of each document and the issues for each row.
 The app makes and reads template packs on your device. The report records a source trace for each document (row, column and placeholder for each value)
 and the results show how many values were checked. A saved template can be exported as a pack ZIP
-with `template.docx`, `pack.json`, `README.md` and optional `sample.csv`. Import checks the ZIP
-limits, entry names, manifest and placeholder list, and shows a preview before it saves the
-template.
+with `template.docx`, `pack.json`, `README.md` and optional `sample.csv`. `pack.json` can also
+hold a `rules` list. Import checks the ZIP limits, entry names, manifest, rule table and
+placeholder list, and shows a preview before it saves the template.
 
 ## Privacy and security
 
