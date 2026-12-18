@@ -1,4 +1,10 @@
-import { columnKey, resolveMapping, type ColumnMapping, type MappingOverrides } from '../data/mapping';
+import {
+  columnKey,
+  resolveMapping,
+  type ColumnMapping,
+  type MappingOverrides,
+} from '../data/mapping';
+import { conditionIsTrue, splitItems, type TemplateBlockSummary } from '../docx/blocks';
 import { inspectTemplate } from '../docx/validate';
 import type { MergeRow } from './engine';
 import { expandFileName } from './naming';
@@ -7,7 +13,7 @@ import type { MergeReportPreflight } from './report';
 export type PreflightStatus = 'ok' | 'warn' | 'block';
 
 export type PreflightCheck = {
-  id: 'parts' | 'placeholders' | 'unmatched' | 'empty' | 'extra' | 'names' | 'rows';
+  id: 'parts' | 'placeholders' | 'unmatched' | 'empty' | 'extra' | 'names' | 'rows' | 'blocks';
   status: PreflightStatus;
   title: string;
   detail: string;
@@ -16,6 +22,21 @@ export type PreflightCheck = {
 };
 
 export type EmptyValue = { name: string; emptyCount: number };
+
+/** One conditional branch and how many rows show or hide it. */
+export type PreflightBranch = {
+  kind: 'if' | 'unless';
+  field: string;
+  shownRows: number;
+  hiddenRows: number;
+};
+
+/** One repeat block and its item count for each data row, in row order. */
+export type PreflightRepeat = {
+  field: string;
+  rowCounts: number[];
+  totalItems: number;
+};
 
 export type PreflightReport = {
   /** The worst status of all checks. Red blocks a merge; amber asks first. */
@@ -30,6 +51,8 @@ export type PreflightReport = {
   extraColumns: string[];
   emptyValues: EmptyValue[];
   duplicateFileNames: string[];
+  branches: PreflightBranch[];
+  repeatBlocks: PreflightRepeat[];
   rowCount: number;
   /** All columns in the data file, in file order. */
   columns: string[];
@@ -45,7 +68,21 @@ export type PreflightInput = {
   fileNamePattern: string;
   /** Manual placeholder-to-column picks. */
   mapping?: MappingOverrides;
+  /** Conditional branches and repeat blocks found in the template. */
+  blocks?: TemplateBlockSummary[];
 };
+
+const MAX_LISTED_ROW_COUNTS = 20;
+
+function listRowCounts(counts: number[]): string {
+  const shown = counts
+    .slice(0, MAX_LISTED_ROW_COUNTS)
+    .map((count, index) => `row ${index + 1}: ${count}`);
+  if (counts.length > MAX_LISTED_ROW_COUNTS) {
+    shown.push(`and ${counts.length - MAX_LISTED_ROW_COUNTS} more rows`);
+  }
+  return shown.join(', ');
+}
 
 function valueOf(row: MergeRow, name: string): string {
   if (Object.prototype.hasOwnProperty.call(row, name)) return row[name] ?? '';
@@ -92,6 +129,40 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     .filter((entry) => entry.emptyCount > 0);
 
   const duplicateFileNames = duplicateNames(input.rows, input.fileNamePattern);
+  const columnFor = new Map(
+    mapping.map((entry) => [entry.placeholder.toLowerCase(), entry.column] as const),
+  );
+  const blockValue = (row: MergeRow, field: string): string => {
+    const column = columnFor.get(field.toLowerCase()) ?? null;
+    return column ? valueOf(row, column) : '';
+  };
+  const blocks = input.blocks ?? [];
+  const branches: PreflightBranch[] = blocks
+    .filter((block) => block.kind !== 'each')
+    .map((block) => {
+      let shownRows = 0;
+      for (const row of input.rows) {
+        const truth = conditionIsTrue(blockValue(row, block.field));
+        const shown = block.kind === 'if' ? truth : !truth;
+        if (shown) shownRows += 1;
+      }
+      return {
+        kind: block.kind as 'if' | 'unless',
+        field: block.field,
+        shownRows,
+        hiddenRows: input.rows.length - shownRows,
+      };
+    });
+  const repeatBlocks: PreflightRepeat[] = blocks
+    .filter((block) => block.kind === 'each')
+    .map((block) => {
+      const rowCounts = input.rows.map((row) => splitItems(blockValue(row, block.field)).length);
+      return {
+        field: block.field,
+        rowCounts,
+        totalItems: rowCounts.reduce((sum, count) => sum + count, 0),
+      };
+    });
   const checks: PreflightCheck[] = [];
 
   checks.push({
@@ -122,6 +193,39 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
       title: `${input.placeholders.length} ${input.placeholders.length === 1 ? 'placeholder' : 'placeholders'} found`,
       detail: `${matched.length} matched to a column.`,
       names: input.placeholders,
+    });
+  }
+
+  if (branches.length > 0 || repeatBlocks.length > 0) {
+    const pieces: string[] = [];
+    const names: string[] = [];
+    if (branches.length > 0) {
+      pieces.push(
+        `${branches.length} conditional ${branches.length === 1 ? 'branch' : 'branches'}`,
+      );
+      for (const branch of branches) {
+        names.push(
+          `${branch.kind} ${branch.field}: shown in ${branch.shownRows} of ${input.rows.length} rows`,
+        );
+      }
+    }
+    if (repeatBlocks.length > 0) {
+      pieces.push(
+        `${repeatBlocks.length} repeat ${repeatBlocks.length === 1 ? 'block' : 'blocks'}`,
+      );
+      for (const repeat of repeatBlocks) {
+        names.push(
+          `each ${repeat.field}: ${repeat.totalItems} ${repeat.totalItems === 1 ? 'item' : 'items'} (${listRowCounts(repeat.rowCounts)})`,
+        );
+      }
+    }
+    checks.push({
+      id: 'blocks',
+      status: 'ok',
+      title: pieces.join(', '),
+      detail:
+        'A conditional branch shows or hides its text for each row. A repeat block makes one copy for each item in the column value.',
+      names,
     });
   }
 
@@ -183,6 +287,8 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     extraColumns,
     emptyValues,
     duplicateFileNames,
+    branches,
+    repeatBlocks,
     rowCount: input.rows.length,
     columns: [...input.columns],
     mapping,
@@ -222,6 +328,7 @@ export async function buildPreflight(
   return buildPreflightReport({
     parts: inspection.parts,
     placeholders: inspection.placeholders,
+    blocks: inspection.blocks,
     ...input,
   });
 }

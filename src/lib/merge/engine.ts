@@ -118,9 +118,10 @@ export async function mergeRows(
         const key = value.placeholder.toLowerCase();
         if (traced.has(key)) continue;
         traced.add(key);
+        const mapKey = value.placeholder === '.' ? (value.column ?? '') : value.placeholder;
         trace.push({
           row: index + 1,
-          column: sourceColumn(options.columnMap, value.placeholder, value.column),
+          column: sourceColumn(options.columnMap, mapKey, value.column),
           placeholder: value.placeholder,
         });
       }

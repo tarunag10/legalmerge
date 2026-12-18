@@ -52,7 +52,11 @@ describe('buildPreflightReport', () => {
 
   it('matches column names without regard to case or spaces', () => {
     const report = buildPreflightReport(
-      input({ placeholders: [' clientname '], columns: ['ClientName'], rows: [{ ClientName: 'Ada' }] }),
+      input({
+        placeholders: [' clientname '],
+        columns: ['ClientName'],
+        rows: [{ ClientName: 'Ada' }],
+      }),
     );
 
     expect(report.unmatched).toEqual([]);
@@ -80,7 +84,10 @@ describe('buildPreflightReport', () => {
       input({
         placeholders: ['ClientName'],
         columns: ['Name', 'Full Name'],
-        rows: [{ Name: 'Ada', 'Full Name': '' }, { Name: 'Bob', 'Full Name': 'Bob B' }],
+        rows: [
+          { Name: 'Ada', 'Full Name': '' },
+          { Name: 'Bob', 'Full Name': 'Bob B' },
+        ],
         mapping: { ClientName: 'Full Name' },
       }),
     );
@@ -98,9 +105,7 @@ describe('buildPreflightReport', () => {
       input({ placeholders: ['ClientName'], mapping: { ClientName: null } }),
     );
 
-    expect(report.mapping).toEqual([
-      { placeholder: 'ClientName', column: null, source: 'none' },
-    ]);
+    expect(report.mapping).toEqual([{ placeholder: 'ClientName', column: null, source: 'none' }]);
     expect(report.unmatched).toEqual(['ClientName']);
     expect(report.status).toBe('warn');
   });
@@ -159,6 +164,87 @@ describe('buildPreflightReport', () => {
 
     expect(report.status).toBe('block');
   });
+
+  it('lists conditional branches with row counts and repeat blocks with item counts', () => {
+    const report = buildPreflightReport(
+      input({
+        placeholders: ['ClientName', 'Signed', 'Draft', 'Items'],
+        columns: ['ClientName', 'Signed', 'Draft', 'Items'],
+        rows: [
+          { ClientName: 'Ada', Signed: 'yes', Draft: 'no', Items: 'A; B' },
+          { ClientName: 'Bob', Signed: '', Draft: '', Items: '' },
+          { ClientName: 'Cy', Signed: 'no', Draft: 'yes', Items: 'C' },
+        ],
+        blocks: [
+          { kind: 'if', field: 'Signed' },
+          { kind: 'unless', field: 'Draft' },
+          { kind: 'each', field: 'Items' },
+        ],
+      }),
+    );
+
+    expect(report.status).toBe('warn');
+    expect(report.branches).toEqual([
+      { kind: 'if', field: 'Signed', shownRows: 1, hiddenRows: 2 },
+      { kind: 'unless', field: 'Draft', shownRows: 2, hiddenRows: 1 },
+    ]);
+    expect(report.repeatBlocks).toEqual([{ field: 'Items', rowCounts: [2, 0, 1], totalItems: 3 }]);
+
+    const check = report.checks.find((item) => item.id === 'blocks');
+    expect(check?.status).toBe('ok');
+    expect(check?.title).toBe('2 conditional branches, 1 repeat block');
+    expect(check?.names).toEqual([
+      'if Signed: shown in 1 of 3 rows',
+      'unless Draft: shown in 2 of 3 rows',
+      'each Items: 3 items (row 1: 2, row 2: 0, row 3: 1)',
+    ]);
+  });
+
+  it('caps the listed row counts for a long data set', () => {
+    const rows = Array.from({ length: 23 }, (_, index) => ({ Items: index === 0 ? 'A; B' : '' }));
+    const report = buildPreflightReport(
+      input({
+        placeholders: ['Items'],
+        columns: ['Items'],
+        rows,
+        blocks: [{ kind: 'each', field: 'Items' }],
+      }),
+    );
+
+    expect(report.repeatBlocks[0]?.rowCounts).toHaveLength(23);
+    expect(report.repeatBlocks[0]?.totalItems).toBe(2);
+    const check = report.checks.find((item) => item.id === 'blocks');
+    expect(check?.names?.[0]).toContain('and 3 more rows');
+  });
+
+  it('uses manual column mapping for block counts', () => {
+    const report = buildPreflightReport(
+      input({
+        placeholders: ['Signed', 'Items'],
+        columns: ['Signature', 'Services'],
+        rows: [
+          { Signature: 'yes', Services: 'A; B' },
+          { Signature: 'no', Services: '' },
+        ],
+        mapping: { Signed: 'Signature', Items: 'Services' },
+        blocks: [
+          { kind: 'if', field: 'Signed' },
+          { kind: 'each', field: 'Items' },
+        ],
+      }),
+    );
+
+    expect(report.branches).toEqual([{ kind: 'if', field: 'Signed', shownRows: 1, hiddenRows: 1 }]);
+    expect(report.repeatBlocks).toEqual([{ field: 'Items', rowCounts: [2, 0], totalItems: 2 }]);
+  });
+
+  it('has no block check when the template has no blocks', () => {
+    const report = buildPreflightReport(input());
+
+    expect(report.branches).toEqual([]);
+    expect(report.repeatBlocks).toEqual([]);
+    expect(report.checks.map((check) => check.id)).not.toContain('blocks');
+  });
 });
 
 describe('toReportPreflight', () => {
@@ -176,7 +262,10 @@ describe('toReportPreflight', () => {
   });
 
   it('has no warnings when the check is clean', () => {
-    expect(toReportPreflight(buildPreflightReport(input()))).toEqual({ status: 'ok', warnings: [] });
+    expect(toReportPreflight(buildPreflightReport(input()))).toEqual({
+      status: 'ok',
+      warnings: [],
+    });
   });
 });
 
@@ -212,5 +301,28 @@ describe('buildPreflight', () => {
     expect(report.placeholders).toEqual(['Name', 'Case']);
     expect(report.unmatched).toEqual(['Case']);
     expect(report.status).toBe('warn');
+  });
+
+  it('reads the blocks from the template and counts each branch for the rows', async () => {
+    const template = await buildDocx({
+      'word/document.xml': docXml(
+        para(run('{{#if Signed}}{{ClientName}}{{/if}} {{#each Items}}{{.}}{{/each}}')),
+      ),
+    });
+
+    const report = await buildPreflight(template, {
+      columns: ['Signed', 'ClientName', 'Items'],
+      rows: [
+        { Signed: 'yes', ClientName: 'Ada', Items: 'A; B' },
+        { Signed: '', ClientName: 'Bob', Items: '' },
+      ],
+      fileNamePattern: '{{ClientName}}',
+    });
+
+    expect(report.placeholders).toEqual(['Signed', 'ClientName', 'Items']);
+    expect(report.branches).toEqual([{ kind: 'if', field: 'Signed', shownRows: 1, hiddenRows: 1 }]);
+    expect(report.repeatBlocks).toEqual([{ field: 'Items', rowCounts: [2, 0], totalItems: 2 }]);
+    const check = report.checks.find((item) => item.id === 'blocks');
+    expect(check?.title).toBe('1 conditional branch, 1 repeat block');
   });
 });

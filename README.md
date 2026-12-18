@@ -1,6 +1,7 @@
 # LegalMerge
 
-Client-side mail merge for Word templates. Upload a `.docx` with `{{placeholders}}`, add
+Client-side mail merge for Word templates. Upload a `.docx` with `{{placeholders}}` and
+optional `{{#if}}`, `{{#unless}}` and `{{#each}}` blocks, add
 `.csv`, `.tsv` or `.xlsx` data, generate one document per row, download as individual files or
 a ZIP. All processing stays in the browser.
 
@@ -59,8 +60,11 @@ quota. Saved files from older versions move over once on start. A failed save sh
 the next step. Delete asks for a confirm and can be undone for 5 seconds, Settings has "Delete all
 data" and a session-only switch that skips writes, and a saved template can be exported back to
 its original file. Before a merge, a preflight check lists the template parts, matched and unmatched
-placeholders, empty values and repeated file names. Green is fine, amber asks first and red blocks.
-The result list has a search box, the merged text of each document and the issues for each row.
+placeholders, conditional branches, repeat row counts, empty values and repeated file names.
+Green is fine, amber asks first and red blocks.
+The merge engine also expands `{{#if Field}}...{{/if}}`, `{{#unless Field}}...{{/unless}}` and
+`{{#each Field}}...{{/each}}` blocks (with `{{.}}` and `{{@index}}`) inline, across paragraphs
+and across table rows. The result list has a search box, the merged text of each document and the issues for each row.
 The app makes and reads template packs on your device. The report records a source trace for each document (row, column and placeholder for each value)
 and the results show how many values were checked. A saved template can be exported as a pack ZIP
 with `template.docx`, `pack.json`, `README.md` and optional `sample.csv`. Import checks the ZIP

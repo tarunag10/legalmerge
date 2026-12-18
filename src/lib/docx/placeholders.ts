@@ -1,3 +1,4 @@
+import { parseTemplate } from './blocks';
 import { parseRuns } from './text';
 
 export type PlaceholderMatch = {
@@ -39,18 +40,12 @@ export function findPlaceholders(
   return found;
 }
 
-/** Placeholder names in a part, in order, de-duplicated case-insensitively. */
+/**
+ * Data names in a part, in order, de-duplicated case-insensitively. This
+ * includes placeholders and the column name of each block tag. Closing tags,
+ * `{{.}}` and `{{@index}}` are not data names.
+ */
 export function collectPlaceholders(xml: string): string[] {
-  const { nodes, projection } = parseRuns(xml);
-  const names: string[] = [];
-  const seen = new Set<string>();
-
-  for (const match of findPlaceholders(projection, nodes)) {
-    const key = match.name.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    names.push(match.name);
-  }
-
-  return names;
+  const { projection } = parseRuns(xml);
+  return parseTemplate(projection).placeholders;
 }

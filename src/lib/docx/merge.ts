@@ -1,6 +1,8 @@
 import { AppError } from '../errors';
+import { analysePart, expandPart, type SyntheticBinding } from './expand';
 import { findPlaceholders } from './placeholders';
 import { parseRuns, rewritePart, sanitizeValue, type Replacement } from './text';
+import { lookupValue } from './values';
 
 export type MergeIssueCode = 'UNRESOLVED_PLACEHOLDER' | 'SPLIT_RUN_REPAIRED' | 'INVALID_XML_CHAR';
 
@@ -30,25 +32,18 @@ export type MergePartResult = {
   values: MergedValue[];
 };
 
-/** Case-insensitive lookup with a trimmed key. Returns the key that matched. */
-function lookupValue(
-  values: Record<string, string>,
-  name: string,
-): { value: string; column: string } | undefined {
-  if (Object.prototype.hasOwnProperty.call(values, name)) {
-    return { value: values[name] ?? '', column: name };
-  }
-
-  const wanted = name.trim().toLowerCase();
-  for (const key of Object.keys(values)) {
-    if (key.trim().toLowerCase() === wanted) return { value: values[key] ?? '', column: key };
-  }
-  return undefined;
+function unresolvedError(name: string): AppError {
+  return new AppError(
+    'PLACEHOLDER_UNRESOLVED',
+    `The template placeholder {{${name}}} has no column in the data.`,
+    'Rename the column, or add the value to the template data.',
+  );
 }
 
 /**
  * Merge one WordprocessingML part. Pure: no I/O, no clock, same input gives the
- * same output.
+ * same output. Conditional blocks and repeat blocks are expanded first; the
+ * placeholder replacement then runs on the expanded XML.
  */
 export function mergePartXml(
   xml: string,
@@ -56,28 +51,41 @@ export function mergePartXml(
   options: MergePartOptions,
   part = 'word/document.xml',
 ): MergePartResult {
-  const { nodes, projection } = parseRuns(xml);
-  if (nodes.length === 0) return { xml, issues: [], values: [] };
+  const initial = parseRuns(xml);
+  if (initial.nodes.length === 0) return { xml, issues: [], values: [] };
 
+  const analysis = analysePart(xml);
+  const issues: MergeIssue[] = [];
+  const reported = new Set<string>();
+  let workingXml = xml;
+  let lookupValues = values;
+  let synthetic: Map<string, SyntheticBinding> | undefined;
+
+  if (analysis.template.hasBlocks || analysis.template.hasLocals) {
+    const expanded = expandPart(analysis, values, {
+      missing: options.missing,
+      issues,
+      reported,
+      part,
+    });
+    workingXml = expanded.xml;
+    if (Object.keys(expanded.values).length > 0) {
+      lookupValues = { ...values, ...expanded.values };
+    }
+    synthetic = expanded.synthetic;
+  }
+
+  const { nodes, projection } = workingXml === xml ? initial : parseRuns(workingXml);
   const matches = findPlaceholders(projection, nodes);
-  if (matches.length === 0) return { xml, issues: [], values: [] };
 
   const replacements: Replacement[] = [];
-  const issues: MergeIssue[] = [];
   const mergedValues: MergedValue[] = [];
-  const reported = new Set<string>();
 
   for (const match of matches) {
-    const rawValue = lookupValue(values, match.name);
+    const rawValue = lookupValue(lookupValues, match.name);
 
     if (rawValue === undefined) {
-      if (options.missing === 'error') {
-        throw new AppError(
-          'PLACEHOLDER_UNRESOLVED',
-          `The template placeholder {{${match.name}}} has no column in the data.`,
-          'Rename the column, or add the value to the template data.',
-        );
-      }
+      if (options.missing === 'error') throw unresolvedError(match.name);
 
       const key = `unresolved:${match.name.toLowerCase()}`;
       if (!reported.has(key)) {
@@ -110,9 +118,17 @@ export function mergePartXml(
     replacements.push({ start: match.start, end: match.end, value: clean.text });
   }
 
-  return {
-    xml: rewritePart(xml, nodes, projection, replacements),
-    issues,
-    values: mergedValues,
-  };
+  const finalXml = rewritePart(workingXml, nodes, projection, replacements);
+
+  const displayValues = mergedValues.map((entry) => {
+    const info = synthetic?.get(entry.placeholder);
+    return info ? { placeholder: info.display, column: info.column } : entry;
+  });
+
+  const displayIssues = issues.map((issue) => {
+    const info = issue.placeholder ? synthetic?.get(issue.placeholder) : undefined;
+    return info ? { ...issue, placeholder: info.display } : issue;
+  });
+
+  return { xml: finalXml, issues: displayIssues, values: displayValues };
 }

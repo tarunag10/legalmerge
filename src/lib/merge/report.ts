@@ -6,7 +6,7 @@ import { APP_VERSION } from '../version';
 /** Shown in the UI footer and in every report. Comes from package.json. */
 export { APP_VERSION };
 /** Bump when the merge rules change, so old reports stay readable. */
-export const ALGORITHM_VERSION = 1;
+export const ALGORITHM_VERSION = 2;
 export const REPORT_FILE_NAME = 'merge-report.json';
 
 export type MergeReportOutput = {

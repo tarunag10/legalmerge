@@ -22,6 +22,14 @@ The project follows [Semantic Versioning](https://semver.org/).
   reads a pack in the browser, checks the ZIP limits and entry names, the manifest and the
   placeholder list, and shows a preview before it saves the template. Only `template.docx` is
   saved; `sample.csv` and `README.md` are shown in the preview and not stored.
+- Conditional blocks and repeat rows in Word templates: `{{#if Field}}...{{/if}}`,
+  `{{#unless Field}}...{{/unless}}` and `{{#each Field}}...{{/each}}` with `{{.}}` for the
+  current item and `{{@index}}` for its position. Blocks work inline in a paragraph, across
+  paragraphs and across a table row, and can nest. A small tag parser runs no code. The
+  preflight lists every branch with its row count and every repeat block with its item count
+  per row. Block fields count as placeholders in mapping, packs and the CLI. Broken or
+  conflicting block tags stop the template with `TEMPLATE_INVALID`. `algorithmVersion` is
+  now `2`.
 
 ## [0.1.0] - 2026-12-15
 

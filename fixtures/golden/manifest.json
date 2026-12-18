@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "algorithmVersion": 1,
+  "algorithmVersion": 2,
   "generator": "npm run golden:update",
   "fixtures": {
     "templates/header-footer-case.docx": {

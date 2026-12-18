@@ -313,6 +313,51 @@ export default function Guide({
                 <li>You can use the same placeholder many times in one document.</li>
               </ul>
 
+              <h3>Conditional blocks and repeat rows</h3>
+              <p>
+                Use block tags to show text for some rows, or to repeat text for a list in one cell.
+                The parser reads tags only and runs no code.
+              </p>
+              <div className="code-block">
+                <p>{'{{#if Signed}}This letter is signed.{{/if}}'}</p>
+                <p>{'{{#unless Draft}}Final version{{/unless}}'}</p>
+                <p>{'{{#each Services}}• {{@index}}. {{.}} {{/each}}'}</p>
+              </div>
+              <ul>
+                <li>
+                  {'{{#if Field}}...{{/if}}'} keeps the text when the value is not empty and not
+                  <code>false</code>, <code>no</code> or <code>0</code> (any letter case).
+                </li>
+                <li>{'{{#unless Field}}...{{/unless}}'} does the opposite.</li>
+                <li>
+                  {'{{#each Field}}...{{/each}}'} repeats the content for each item in the cell.
+                  Items are separated by a semicolon or a line break. Empty items are ignored.{' '}
+                  {'{{.}}'} is the current item and {'{{@index}}'} is its position, from 1.
+                </li>
+                <li>
+                  A block can stay in one paragraph, or cover paragraphs or a whole table row. Use
+                  the same paragraph for inline text. For a paragraph block or a table row, put the
+                  tags in the first and last paragraph or cell. Two blocks cannot cover the same
+                  paragraph range or table row.
+                </li>
+                <li>A block tag split across runs is joined, the same as a placeholder.</li>
+                <li>
+                  When the column is missing, the missing rule applies: keep shows the block once,
+                  blank treats the value as empty, and error stops the merge. An empty value hides
+                  an <code>if</code> block and shows an <code>unless</code> block.
+                </li>
+                <li>
+                  The preflight check lists each branch with the number of rows that show it, and
+                  each repeat block with the item count for each row. Each repeated item is traced
+                  as <code>.</code> with the repeat column, and each position as <code>@index</code>{' '}
+                  with no column.
+                </li>
+                <li>
+                  A broken block structure stops the template with a plain message, for example an
+                  opening tag with no closing tag.
+                </li>
+              </ul>
+
               <h3>Add the file</h3>
               <ol>
                 <li>Drop the .docx on the upload area, or click it to choose a file.</li>
@@ -454,7 +499,8 @@ export default function Guide({
 
               <p>
                 Before the merge, the app checks the pair and lists what it found: template parts,
-                placeholders, columns with no match, empty values and repeated file names.
+                placeholders, conditional branches, repeat row counts, columns with no match, empty
+                values and repeated file names.
               </p>
               <ul>
                 <li>
@@ -490,6 +536,7 @@ export default function Guide({
               <h3>What the merge does</h3>
               <ol>
                 <li>Copies the template for each row.</li>
+                <li>Expands conditional blocks and repeats.</li>
                 <li>Finds every placeholder in the document.</li>
                 <li>Writes the matching value from the row.</li>
                 <li>Names the file with your pattern.</li>
@@ -700,8 +747,9 @@ export default function Guide({
                     <tr>
                       <td>Placeholders</td>
                       <td>
-                        {'{{Name}}'} only. Native Word MERGEFIELD fields, conditional blocks and
-                        loops are not supported.
+                        {'{{Name}}'} placeholders plus {'{{#if Field}}'}, {'{{#unless Field}}'} and{' '}
+                        {'{{#each Field}}'} blocks. Blocks cannot share the same paragraph range or
+                        table row. Native Word MERGEFIELD fields are not supported.
                       </td>
                     </tr>
                     <tr>
@@ -801,7 +849,16 @@ export default function Guide({
                       <td>Copied unchanged.</td>
                     </tr>
                     <tr>
-                      <td>MERGEFIELD, conditionals, loops</td>
+                      <td>Conditional blocks and repeat rows</td>
+                      <td>Supported</td>
+                      <td>
+                        {'{{#if Field}}'}, {'{{#unless Field}}'} and {'{{#each Field}}'} with{' '}
+                        {'{{.}}'} and {'{{@index}}'}. Unit tests cover inline, paragraph, table row
+                        and nested blocks.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Native MERGEFIELD fields</td>
                       <td>Not supported</td>
                       <td>Use {'{{Name}}'} placeholders.</td>
                     </tr>
