@@ -20,6 +20,10 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Template health check before merge. The preflight flags tracked changes, comments, content
+  controls, Word MERGEFIELD fields, editing restrictions, macros and embedded objects or active
+  content. Each finding shows what the merge does and is an amber warning. The merge can still
+  run, and the warnings go into `merge-report.json`.
 - `merge-report.json` now has a `digest`: SHA-256 over the sorted-key, no-whitespace report JSON,
   without `digest` or `signature` fields. A change to any report field changes the digest.
 - `legalmerge verify --report <file.json> --zip <file.zip>` checks the report digest and every

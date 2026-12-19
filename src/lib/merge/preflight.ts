@@ -5,7 +5,7 @@ import {
   type MappingOverrides,
 } from '../data/mapping';
 import { conditionIsTrue, splitItems, type TemplateBlockSummary } from '../docx/blocks';
-import { inspectTemplate } from '../docx/validate';
+import { inspectTemplate, type TemplateHealthCode } from '../docx/validate';
 import type { MergeRow } from './engine';
 import { expandFileName } from './naming';
 import type { MergeReportPreflight } from './report';
@@ -18,22 +18,78 @@ import {
 
 export type PreflightStatus = 'ok' | 'warn' | 'block';
 
+export type PreflightCheckId =
+  | 'parts'
+  | 'placeholders'
+  | 'unmatched'
+  | 'empty'
+  | 'extra'
+  | 'names'
+  | 'rows'
+  | 'blocks'
+  | 'rules'
+  | 'health-tracked'
+  | 'health-comments'
+  | 'health-controls'
+  | 'health-fields'
+  | 'health-protected'
+  | 'health-macros'
+  | 'health-embedded';
+
 export type PreflightCheck = {
-  id:
-    | 'parts'
-    | 'placeholders'
-    | 'unmatched'
-    | 'empty'
-    | 'extra'
-    | 'names'
-    | 'rows'
-    | 'blocks'
-    | 'rules';
+  id: PreflightCheckId;
   status: PreflightStatus;
   title: string;
   detail: string;
   /** Names the user must look at, when there are any. */
   names?: string[];
+};
+
+const HEALTH_CHECKS: Record<
+  TemplateHealthCode,
+  { id: PreflightCheckId; title: string; detail: string }
+> = {
+  'tracked-changes': {
+    id: 'health-tracked',
+    title: 'Tracked changes in template',
+    detail:
+      'Inserted text is merged. Deleted text stays as it is and is not merged. Accept or reject changes in Word first.',
+  },
+  comments: {
+    id: 'health-comments',
+    title: 'Comments in template',
+    detail: 'Comments are copied unchanged. Placeholders in comments are not replaced.',
+  },
+  'content-controls': {
+    id: 'health-controls',
+    title: 'Content controls in template',
+    detail:
+      'Plain text inside a content control is merged. Data-bound, check-box, date or repeating controls are copied unchanged and can reset in Word.',
+  },
+  'merge-fields': {
+    id: 'health-fields',
+    title: 'Word MERGEFIELD fields found',
+    detail:
+      'Word merge fields are not filled. Replace them with {{Name}} placeholders, or run the merge in Word.',
+  },
+  protected: {
+    id: 'health-protected',
+    title: 'Template has editing restrictions',
+    detail:
+      'Editing restrictions stay in every output file. Remove the protection in Word before you merge if you need to edit the results.',
+  },
+  macros: {
+    id: 'health-macros',
+    title: 'Macros found in template',
+    detail:
+      'The app does not run macros, but they stay in each output file. Save a copy without macros in Word first.',
+  },
+  embedded: {
+    id: 'health-embedded',
+    title: 'Embedded objects found',
+    detail:
+      'Embedded files, charts, SmartArt and active content are copied unchanged. Placeholders inside them are not replaced.',
+  },
 };
 
 export type EmptyValue = { name: string; emptyCount: number };
@@ -87,6 +143,8 @@ export type PreflightInput = {
   mapping?: MappingOverrides;
   /** Conditional branches and repeat blocks found in the template. */
   blocks?: TemplateBlockSummary[];
+  /** Word features that need a check before merge. */
+  health?: TemplateHealthCode[];
   /** Data rules saved with the template or the pack. */
   rules?: DataRule[];
 };
@@ -191,6 +249,15 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     title: `${input.parts.length} template ${input.parts.length === 1 ? 'part' : 'parts'}`,
     detail: 'Placeholders in the body, headers, footers and notes are merged.',
   });
+
+  const healthSeen = new Set<TemplateHealthCode>();
+  for (const code of input.health ?? []) {
+    if (healthSeen.has(code)) continue;
+    healthSeen.add(code);
+    const check = HEALTH_CHECKS[code];
+    if (!check) continue;
+    checks.push({ ...check, status: 'warn' });
+  }
 
   checks.push({
     id: 'rows',
@@ -373,6 +440,7 @@ export async function buildPreflight(
     parts: inspection.parts,
     placeholders: inspection.placeholders,
     blocks: inspection.blocks,
+    health: inspection.health,
     ...input,
   });
 }

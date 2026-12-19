@@ -12,6 +12,7 @@ in [EVALS.md](EVALS.md).
 | Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.                                                                                                                    |
 | Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.                                                                                                            |
 | Template pack       | `template.docx`, `pack.json`, optional `sample.csv` and `README.md` only. 20,000 entries and 200 MB uncompressed. `pack.json` version 1.                                                                |
+| Template health     | Amber warnings for tracked changes, comments, content controls, Word MERGEFIELD fields, editing restrictions, macros and embedded objects. Warnings never block the merge.                              |
 | Data rules          | Optional JSON rule table per template, pack or `--rules` file. Up to 100 rules. Kinds: `required`, `date`, `number`, `unique`, `pattern`. Pattern up to 200 characters.                                 |
 | Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows.                                                                                                           |
 | Guided fill         | The review step lists up to 100 missing or empty cells. Entered values stay in the tab memory and are not saved. A pick list shows up to 50 saved values.                                               |
@@ -37,11 +38,35 @@ in [EVALS.md](EVALS.md).
 | Long document (40 pages)                               | Supported         | `long-40-pages.docx` golden pair                                                          |
 | Footnotes and endnotes                                 | Supported         | Unit tests. No dedicated golden fixture.                                                  |
 | Images, styles, numbering, themes, media               | Supported         | Copied unchanged. Package stays valid in the golden tests.                                |
-| Comments                                               | Not merged        | Copied unchanged.                                                                         |
-| Native Word `MERGEFIELD` fields                        | Not supported     | No support.                                                                               |
+| Comments                                               | Not merged        | Copied unchanged; preflight gives `health-comments`.                                      |
+| Content controls                                       | Partial by design | Plain text is merged. Copied unchanged; preflight gives `health-controls`.                |
+| Editing restrictions                                   | Copied unchanged  | Preflight gives `health-protected`.                                                       |
+| Macros and active content                              | Not run           | Copied unchanged; preflight gives `health-macros`.                                        |
+| Embedded objects, charts and SmartArt                  | Copied unchanged  | Preflight gives `health-embedded`; placeholders inside are not replaced.                  |
+| Native Word `MERGEFIELD` fields                        | Not supported     | No support; preflight gives `health-fields`.                                              |
 | Conditional blocks and repeat rows                     | Supported         | `blocks.test.ts`, `blocks-merge.test.ts`; inline, paragraph and table row blocks, nesting |
 | Corrupt zip, `.doc` renamed to `.docx`, zero-byte file | Rejected          | `DOCX_INVALID`; fixture tests                                                             |
 | Zip bomb or very large package                         | Rejected          | `DOCX_TOO_LARGE`; `zip-bomb.docx` fixture                                                 |
+
+## Template health check
+
+Before merge, the preflight inspects the template package and shows one amber warning for each
+feature below. Warnings never block the merge. They are written to `merge-report.json` under
+`preflight.warnings` and printed by the CLI. A clean template has no health rows.
+
+| Warning id         | Finding              | What the merge does                                                                                                                                     |
+| ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `health-tracked`   | Tracked changes      | Inserted text is merged. Deleted text stays as it is and is not merged. Accept or reject changes in Word first.                                         |
+| `health-comments`  | Comments             | Comments are copied unchanged. Placeholders in comments are not replaced.                                                                               |
+| `health-controls`  | Content controls     | Plain text inside a content control is merged. Data-bound, check-box, date or repeating controls are copied unchanged and can reset in Word.            |
+| `health-fields`    | Word MERGEFIELD      | Native Word merge fields are not filled. Replace them with `{{Name}}` placeholders or run the merge in Word.                                            |
+| `health-protected` | Editing restrictions | `w:documentProtection` and `w:writeProtection` settings stay in every output file. Remove the protection in Word first if you need to edit the results. |
+| `health-macros`    | Macros               | Macro parts and macro-enabled content types are not run, but they stay in each output file. Save a copy without macros in Word first.                   |
+| `health-embedded`  | Embedded objects     | Embedded files, charts, SmartArt, ActiveX, `altChunk` and linked objects are copied unchanged. Placeholders inside them are not replaced.               |
+
+The scan reads the package entries and the mergeable XML parts. It flags a finding once, in the
+order above. `src/lib/docx/health.test.ts` covers each finding, and `preflight.test.ts` checks
+that the warnings are recorded in the report.
 
 ## Blocks and repeat rows
 

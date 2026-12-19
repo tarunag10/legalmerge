@@ -320,6 +320,30 @@ describe('buildPreflightReport', () => {
     expect(report.repeatBlocks).toEqual([]);
     expect(report.checks.map((check) => check.id)).not.toContain('blocks');
   });
+
+  it('adds one amber health warning for each finding without blocking', () => {
+    const report = buildPreflightReport(
+      input({ health: ['tracked-changes', 'comments', 'tracked-changes'] }),
+    );
+
+    expect(report.status).toBe('warn');
+    expect(report.canMerge).toBe(true);
+    expect(report.needsConfirm).toBe(true);
+    const healthChecks = report.checks.filter((check) => check.id.startsWith('health-'));
+    expect(healthChecks.map((check) => check.id)).toEqual(['health-tracked', 'health-comments']);
+    expect(healthChecks.every((check) => check.status === 'warn')).toBe(true);
+    expect(healthChecks[0]).toMatchObject({
+      title: 'Tracked changes in template',
+      detail:
+        'Inserted text is merged. Deleted text stays as it is and is not merged. Accept or reject changes in Word first.',
+    });
+  });
+
+  it('has no health check when the template has no findings', () => {
+    const ids = buildPreflightReport(input()).checks.map((check) => check.id);
+
+    expect(ids.some((id) => id.startsWith('health-'))).toBe(false);
+  });
 });
 
 describe('toReportPreflight', () => {
@@ -341,6 +365,19 @@ describe('toReportPreflight', () => {
       status: 'ok',
       warnings: [],
     });
+  });
+
+  it('records template health warnings in the report preflight', () => {
+    const saved = toReportPreflight(
+      buildPreflightReport(input({ health: ['tracked-changes', 'merge-fields'] })),
+    );
+
+    expect(saved.status).toBe('warn');
+    expect(saved.warnings.map((warning) => warning.id)).toEqual([
+      'health-tracked',
+      'health-fields',
+    ]);
+    expect(saved.warnings[0]?.detail).toContain('Deleted text stays as it is');
   });
 
   it('records every rule check in the report preflight, pass or fail', () => {
@@ -413,6 +450,29 @@ describe('buildPreflight', () => {
     expect(report.placeholders).toEqual(['Name', 'Case']);
     expect(report.unmatched).toEqual(['Case']);
     expect(report.status).toBe('warn');
+    expect(report.checks.some((check) => check.id.startsWith('health-'))).toBe(false);
+  });
+
+  it('adds health checks from tracked changes and comments in the template', async () => {
+    const template = await buildDocx({
+      'word/document.xml': docXml(
+        para('<w:ins w:id="1" w:author="Ada"><w:r><w:t>Dear {{Name}}</w:t></w:r></w:ins>'),
+      ),
+      'word/comments.xml':
+        '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="1" w:author="Ada"><w:p><w:r><w:t>Check this</w:t></w:r></w:p></w:comment></w:comments>',
+    });
+
+    const report = await buildPreflight(template, {
+      columns: ['Name'],
+      rows: [{ Name: 'Ada' }],
+      fileNamePattern: '{{Name}}',
+    });
+
+    expect(report.status).toBe('warn');
+    expect(report.canMerge).toBe(true);
+    expect(
+      report.checks.filter((check) => check.id.startsWith('health-')).map((check) => check.id),
+    ).toEqual(['health-tracked', 'health-comments']);
   });
 
   it('applies the rules given with the template to the rows', async () => {

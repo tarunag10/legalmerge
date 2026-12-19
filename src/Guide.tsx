@@ -542,8 +542,8 @@ export default function Guide({
 
               <p>
                 Before the merge, the app checks the pair and lists what it found: template parts,
-                placeholders, conditional branches, repeat row counts, data rules, columns with no
-                match, empty values and repeated file names.
+                template health, placeholders, conditional branches, repeat row counts, data rules,
+                columns with no match, empty values and repeated file names.
               </p>
               <ul>
                 <li>
@@ -557,6 +557,40 @@ export default function Guide({
                 <li>
                   <span className="dot dot-block" aria-hidden="true" /> Red blocks the merge, for
                   example a template with no placeholders. The button says why.
+                </li>
+              </ul>
+
+              <h3>Template health</h3>
+              <p>
+                The preflight also checks the template for Word features that are copied unchanged
+                or only partly merged. Each finding is an amber warning. The merge can still run,
+                and the warnings go into the merge report.
+              </p>
+              <ul>
+                <li>
+                  <strong>Tracked changes:</strong> inserted text is merged. Deleted text stays as
+                  it is and is not merged. Accept or reject changes in Word first.
+                </li>
+                <li>
+                  <strong>Comments:</strong> copied unchanged. Placeholders in comments are not
+                  replaced.
+                </li>
+                <li>
+                  <strong>Content controls:</strong> plain text inside a control is merged.
+                  Data-bound, check-box, date or repeating controls are copied unchanged and can
+                  reset in Word.
+                </li>
+                <li>
+                  <strong>Word MERGEFIELD fields:</strong> not filled. Use {'{{Name}}'}
+                  placeholders instead.
+                </li>
+                <li>
+                  <strong>Editing restrictions and macros:</strong> stay in each output file. Remove
+                  them in Word first if you do not want them.
+                </li>
+                <li>
+                  <strong>Embedded objects:</strong> embedded files, charts, SmartArt and active
+                  content are copied unchanged. Placeholders inside them are not replaced.
                 </li>
               </ul>
 
@@ -875,9 +909,19 @@ export default function Guide({
                       </td>
                     </tr>
                     <tr>
+                      <td>Template health</td>
+                      <td>
+                        The preflight flags tracked changes, comments, content controls, Word
+                        MERGEFIELD fields, editing restrictions, macros and embedded objects. Each
+                        finding is an amber warning and does not block the merge. The warnings go
+                        into the merge report.
+                      </td>
+                    </tr>
+                    <tr>
                       <td>Word comments</td>
                       <td>
                         Comments are copied unchanged. Placeholders in comments are not replaced.
+                        The preflight gives an amber warning.
                       </td>
                     </tr>
                     <tr>
@@ -961,7 +1005,28 @@ export default function Guide({
                     <tr>
                       <td>Comments</td>
                       <td>Not merged</td>
-                      <td>Copied unchanged.</td>
+                      <td>Copied unchanged. The preflight gives an amber warning.</td>
+                    </tr>
+                    <tr>
+                      <td>Content controls</td>
+                      <td>Partial by design</td>
+                      <td>
+                        Plain text is merged. Controls are copied unchanged and can reset in Word.
+                        The preflight gives an amber warning.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Editing restrictions and macros</td>
+                      <td>Copied unchanged</td>
+                      <td>Macros are not run. The preflight gives an amber warning.</td>
+                    </tr>
+                    <tr>
+                      <td>Embedded objects, charts, SmartArt</td>
+                      <td>Copied unchanged</td>
+                      <td>
+                        Placeholders inside them are not replaced. The preflight gives an amber
+                        warning.
+                      </td>
                     </tr>
                     <tr>
                       <td>Conditional blocks and repeat rows</td>
@@ -984,7 +1049,7 @@ export default function Guide({
                     <tr>
                       <td>Native MERGEFIELD fields</td>
                       <td>Not supported</td>
-                      <td>Use {'{{Name}}'} placeholders.</td>
+                      <td>Use {'{{Name}}'} placeholders. The preflight gives an amber warning.</td>
                     </tr>
                     <tr>
                       <td>Corrupt, renamed or empty .docx</td>

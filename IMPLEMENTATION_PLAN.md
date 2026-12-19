@@ -86,9 +86,10 @@ client-side unless noted. Ranked by user value and fit with the product promise.
 2. **Support Word `MERGEFIELD` fields next to `{{...}}`.** Many legal teams have templates with
    Word's own merge fields. Rewriting every field is a barrier. Detect and merge both syntaxes,
    and list the fields in preflight. No server is needed.
-3. **Add a template health check before merge.** Flag tracked changes, comments, content
-   controls, macros, password protection, embedded objects and other constructs that will be
-   dropped or changed. Warn before merge, not after a document is sent.
+3. **Add a template health check before merge (done 2026-12-19).** Flag tracked changes,
+   comments, content controls, macros, password protection, embedded objects and other
+   constructs that will be dropped or changed. Warn before merge, not after a document is
+   sent.
 4. **Let users choose which rows to merge.** Real sheets hold inactive clients, test rows,
    duplicates and several batches. Add a row filter or checkbox selection in the preview, and
    record the selection in the report.

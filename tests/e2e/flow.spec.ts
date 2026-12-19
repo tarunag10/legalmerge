@@ -130,6 +130,21 @@ test('missing placeholder: warns, merges anyway, and reports the issues', async 
   expect(report.outputs[0]?.issues.length).toBe(3);
 });
 
+test('template health check warns about tracked changes before merge', async ({ page }) => {
+  await page.goto('/');
+  await uploadTemplate(page, 'templates/tracked-changes.docx');
+  await uploadData(page, 'data/clients.csv');
+
+  await expect(page.getByText('Tracked changes in template')).toBeVisible();
+  await expect(
+    page.getByText('Inserted text is merged. Deleted text stays as it is and is not merged.', {
+      exact: false,
+    }),
+  ).toBeVisible();
+  const mergeAnyway = page.getByRole('button', { name: /Merge anyway/ });
+  await expect(mergeAnyway).toBeEnabled();
+});
+
 test('cancel mid-merge stops the batch and keeps the review step', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');

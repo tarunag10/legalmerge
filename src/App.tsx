@@ -489,6 +489,7 @@ export default function App({
             parts: inspection.parts,
             placeholders: inspection.placeholders,
             blocks: inspection.blocks,
+            health: inspection.health,
             columns: dataFile.columns,
             rows: filledRows,
             fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
