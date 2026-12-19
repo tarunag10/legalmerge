@@ -5,22 +5,23 @@ in [EVALS.md](EVALS.md).
 
 ## Limits
 
-| Item                | Limit                                                                                                                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Template file       | `.docx` only. `.doc` and PDF files are rejected with a message and the next step.                                                                                                              |
-| Data file           | `.csv`, `.tsv`, `.txt`, `.xlsx` and `.xlsm`. First worksheet only. Legacy `.xls` is rejected.                                                                                                  |
-| Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.                                                                                                           |
-| Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.                                                                                                   |
-| Template pack       | `template.docx`, `pack.json`, optional `sample.csv` and `README.md` only. 20,000 entries and 200 MB uncompressed. `pack.json` version 1.                                                       |
-| Data rules          | Optional JSON rule table per template, pack or `--rules` file. Up to 100 rules. Kinds: `required`, `date`, `number`, `unique`, `pattern`. Pattern up to 200 characters.                        |
-| Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows.                                                                                                  |
-| Guided fill         | The review step lists up to 100 missing or empty cells. Entered values stay in the tab memory and are not saved. A pick list shows up to 50 saved values.                                      |
-| Placeholders        | `{{Name}}` plus `{{#if Field}}`, `{{#unless Field}}` and `{{#each Field}}` blocks. No nesting of blocks over the same paragraph range or table row. Native Word `MERGEFIELD` is not supported. |
-| Missing column      | The placeholder stays as written. The report lists it as `UNRESOLVED_PLACEHOLDER`.                                                                                                             |
-| Word comments       | Copied unchanged. Placeholders in comments are not replaced.                                                                                                                                   |
-| Output format       | `.docx` only. No PDF output.                                                                                                                                                                   |
-| Network             | None after the page loads. No accounts, analytics, cookies or third-party assets.                                                                                                              |
-| Browser tests in CI | Chromium only. Chrome, Edge, Firefox and Safari are the intended targets.                                                                                                                      |
+| Item                | Limit                                                                                                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Template file       | `.docx` only. `.doc` and PDF files are rejected with a message and the next step.                                                                                                                       |
+| Data file           | `.csv`, `.tsv`, `.txt`, `.xlsx` and `.xlsm`. First worksheet only. Legacy `.xls` is rejected.                                                                                                           |
+| Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.                                                                                                                    |
+| Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.                                                                                                            |
+| Template pack       | `template.docx`, `pack.json`, optional `sample.csv` and `README.md` only. 20,000 entries and 200 MB uncompressed. `pack.json` version 1.                                                                |
+| Data rules          | Optional JSON rule table per template, pack or `--rules` file. Up to 100 rules. Kinds: `required`, `date`, `number`, `unique`, `pattern`. Pattern up to 200 characters.                                 |
+| Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows.                                                                                                           |
+| Guided fill         | The review step lists up to 100 missing or empty cells. Entered values stay in the tab memory and are not saved. A pick list shows up to 50 saved values.                                               |
+| Mask values         | Display only, off by default and not saved. Hides cell text in the data preview, the result row values and the readable document text. File names, search, downloads and the merge use the real values. |
+| Placeholders        | `{{Name}}` plus `{{#if Field}}`, `{{#unless Field}}` and `{{#each Field}}` blocks. No nesting of blocks over the same paragraph range or table row. Native Word `MERGEFIELD` is not supported.          |
+| Missing column      | The placeholder stays as written. The report lists it as `UNRESOLVED_PLACEHOLDER`.                                                                                                                      |
+| Word comments       | Copied unchanged. Placeholders in comments are not replaced.                                                                                                                                            |
+| Output format       | `.docx` only. No PDF output.                                                                                                                                                                            |
+| Network             | None after the page loads. No accounts, analytics, cookies or third-party assets.                                                                                                                       |
+| Browser tests in CI | Chromium only. Chrome, Edge, Firefox and Safari are the intended targets.                                                                                                                               |
 
 ## Word template constructs
 
@@ -137,6 +138,21 @@ a mapped column. For each cell, type a value or pick a saved value from the colu
   column is added to the row under the placeholder name.
 
 `src/lib/data/fill.test.ts` covers the fill items, the applied rows, the pick list and the limits.
+
+## Mask values
+
+The data preview (review step) and the result preview (download step) have a **Mask values**
+toggle. It is off by default and stays in the tab memory only.
+
+- In the data preview, a non-empty cell shows `••••••` instead of its text. Empty cells still
+  show `empty`.
+- In the result preview, each non-empty value in the row summary is replaced by `••••••`, and the
+  readable document text is replaced by a short hidden message.
+- File names, the search box, downloads and the merge use the real values. Turn the toggle off
+  to see the text again.
+- The toggle does not change the saved data file or the merge report.
+
+`src/lib/data/mask.test.ts` covers the mask text, the row summary and the document text helper.
 
 ## Data inputs
 

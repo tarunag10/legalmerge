@@ -64,7 +64,8 @@ its original file. Before a merge, a preflight check lists the template parts, m
 placeholders, conditional branches, repeat row counts, data rules, empty values and repeated
 file names. The review step also has a guided fill table for placeholders with no column and
 empty cells. Entered values stay in the tab memory, do not change the saved data file, and can
-be removed with **Clear entered values**. Green is fine, amber asks first and red blocks. A template can carry a JSON rule
+be removed with **Clear entered values**. The data and result previews have a **Mask values**
+toggle that hides cell text for screen sharing without changing the files. Green is fine, amber asks first and red blocks. A template can carry a JSON rule
 table (required, date, number, unique or pattern) with a `warn` or `block` level. The CLI takes
 the same table with `--rules <file.json>`, and the report records each rule check.
 The merge engine also expands `{{#if Field}}...{{/if}}`, `{{#unless Field}}...{{/unless}}` and

@@ -44,6 +44,10 @@ The project follows [Semantic Versioning](https://semver.org/).
   in the preflight check, the data preview and the merge, without a change to the saved data
   file. They stay in the tab memory only. **Clear entered values** removes them. The table
   lists up to 100 cells.
+- Mask values toggle in the data preview and the result preview. It hides cell text, the result
+  row summary values and the readable document text for screen sharing. It is off by default,
+  stays in the tab memory only, and does not change file names, search, downloads, the merge or
+  the merge report.
 
 ## [0.1.0] - 2026-12-15
 

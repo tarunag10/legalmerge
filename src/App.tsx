@@ -25,6 +25,7 @@ import {
   type FillValues,
 } from './lib/data/fill';
 import { columnStats, PREVIEW_ROW_LIMIT, previewRows } from './lib/data/preview';
+import { formatRowPreview, maskDocumentText, maskValue } from './lib/data/mask';
 import {
   clearAllSaved,
   createDataFile,
@@ -75,8 +76,8 @@ interface GeneratedDoc {
   bytes: Uint8Array;
   /** Row number in the data file, starting at 1. */
   rowNumber: number;
-  /** Short summary of the row values. */
-  rowPreview: string;
+  /** Row values, for the result preview. */
+  rowValues: Record<string, string>;
   /** Readable text of the merged document, for the preview. */
   text: string;
   issues: MergeIssue[];
@@ -279,6 +280,30 @@ function Icon({
   );
 }
 
+function MaskValuesToggle({
+  masked,
+  onChange,
+}: {
+  masked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={masked}
+      className="mask-toggle"
+      title="Hide cell text in the preview without changing the merge."
+      onClick={() => onChange(!masked)}
+    >
+      <span className="mask-toggle-track" aria-hidden="true">
+        <span className="mask-toggle-knob" />
+      </span>
+      Mask values
+    </button>
+  );
+}
+
 const STEPS = [
   { n: 1, label: 'Template' },
   { n: 2, label: 'Data' },
@@ -364,6 +389,7 @@ export default function App({
   } | null>(null);
   const [resultSearch, setResultSearch] = useState('');
   const [openPreview, setOpenPreview] = useState<string | null>(null);
+  const [maskValues, setMaskValues] = useState(false);
   const [templateSearch, setTemplateSearch] = useState('');
   const [dataSearch, setDataSearch] = useState('');
   const [fileNamePattern, setFileNamePattern] = useState('{{Name}}_{{Index}}');
@@ -1167,9 +1193,7 @@ export default function App({
           text: output.text,
           issues: output.issues,
           rowNumber: i + 1,
-          rowPreview: Object.entries(filledRows[i] ?? {})
-            .map(([key, value]) => `${key}: ${value}`)
-            .join(' | '),
+          rowValues: { ...(filledRows[i] ?? {}) },
         })),
       );
       setResultSearch('');
@@ -1216,7 +1240,9 @@ export default function App({
   const searchTerm = resultSearch.trim().toLowerCase();
   const visibleDocs = searchTerm
     ? docs.filter((d) =>
-        `${d.fileName} ${d.rowPreview} ${d.text}`.toLowerCase().includes(searchTerm),
+        `${d.fileName} ${formatRowPreview(d.rowValues)} ${d.text}`
+          .toLowerCase()
+          .includes(searchTerm),
       )
     : docs;
   const warnCount = preflight?.checks.filter((check) => check.status === 'warn').length ?? 0;
@@ -2310,17 +2336,20 @@ export default function App({
                 {preview && preview.id === dataFileId && (
                   <div className="panel-flat" style={{ marginBottom: 20 }}>
                     <div
-                      className="flex items-center justify-between gap-3"
+                      className="flex flex-wrap items-center justify-between gap-3"
                       style={{ paddingBottom: 6 }}
                     >
                       <div className="flex items-center gap-2">
                         <Icon name="table" size={15} />
                         <p className="check-title">Data preview</p>
                       </div>
-                      <span className="status-pill status-idle">
-                        {Math.min(preview.rows.length, PREVIEW_ROW_LIMIT)} of {preview.rows.length}{' '}
-                        rows
-                      </span>
+                      <div className="flex items-center gap-3">
+                        <MaskValuesToggle masked={maskValues} onChange={setMaskValues} />
+                        <span className="status-pill status-idle">
+                          {Math.min(preview.rows.length, PREVIEW_ROW_LIMIT)} of{' '}
+                          {preview.rows.length} rows
+                        </span>
+                      </div>
                     </div>
                     {/* The preview table scrolls sideways, so it needs a tab stop for keyboards. */}
                     <div
@@ -2347,9 +2376,10 @@ export default function App({
                               <td className="row-number">{index + 1}</td>
                               {preview.columns.map((column) => {
                                 const value = row[column] ?? '';
+                                const text = maskValue(value, maskValues);
                                 return (
                                   <td key={column}>
-                                    {value ? value : <span className="cell-empty">empty</span>}
+                                    {text ? text : <span className="cell-empty">empty</span>}
                                   </td>
                                 );
                               })}
@@ -2375,6 +2405,11 @@ export default function App({
                         </span>
                       ))}
                     </div>
+                    {maskValues && (
+                      <p className="field-hint" role="status">
+                        Values are hidden in this preview. The merge uses the real values.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -2544,7 +2579,7 @@ export default function App({
                   )}
                 </div>
 
-                <div className="search" style={{ marginBottom: 14 }}>
+                <div className="search" style={{ marginBottom: 10 }}>
                   <Icon name="search" size={15} />
                   <input
                     type="search"
@@ -2563,6 +2598,18 @@ export default function App({
                     >
                       <Icon name="x" size={11} />
                     </button>
+                  )}
+                </div>
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2"
+                  style={{ marginBottom: 14 }}
+                >
+                  <MaskValuesToggle masked={maskValues} onChange={setMaskValues} />
+                  {maskValues && (
+                    <span className="field-hint" role="status" style={{ margin: 0 }}>
+                      Values are hidden in this preview. Download files keep their values.
+                    </span>
                   )}
                 </div>
 
@@ -2587,7 +2634,7 @@ export default function App({
                         <span className="doc-index">{String(d.rowNumber).padStart(2, '0')}</span>
                         <div className="min-w-0 flex-1">
                           <p className="doc-name">{d.fileName}</p>
-                          <p className="list-meta">{d.rowPreview}</p>
+                          <p className="list-meta">{formatRowPreview(d.rowValues, maskValues)}</p>
                           {d.issues.length > 0 && (
                             <div className="chips" style={{ marginTop: 6 }}>
                               {d.issues.map((issue, n) => (
@@ -2632,7 +2679,8 @@ export default function App({
                           {/* The text box scrolls, so it needs a tab stop for keyboards. */}
                           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
                           <pre className="doc-text" id={`doc-text-${d.rowNumber}`} tabIndex={0}>
-                            {d.text || 'This document has no text in the body.'}
+                            {maskDocumentText(d.text, maskValues) ||
+                              'This document has no text in the body.'}
                           </pre>
                         </>
                       )}

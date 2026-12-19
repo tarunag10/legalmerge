@@ -424,6 +424,15 @@ the preview and the merge. The saved data file does not change, and the values s
 memory only. **Clear entered values** removes them. `src/lib/data/fill.test.ts` covers this
 helper; it is app-only and not part of the CLI or the merge report.
 
+### Mask values
+
+The data preview and the result preview have a **Mask values** toggle for screen sharing. It is
+a display control only: it hides cell text, the result row summary values and the readable
+document text. File names, search, downloads and the merge use the real data. The toggle is off
+by default, stays in tab memory and does not change the data file or the merge report.
+`src/lib/data/mask.test.ts` covers the helper; it is app-only and not part of the CLI or the
+merge report.
+
 ### Data inputs
 
 | Input                        | Status        | Notes                                                                                                                                                            |

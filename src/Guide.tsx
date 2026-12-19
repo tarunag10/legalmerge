@@ -585,6 +585,25 @@ export default function Guide({
                 </li>
               </ul>
 
+              <h3>Mask values</h3>
+              <p>
+                In the data preview and the result preview, turn on <strong>Mask values</strong> to
+                hide cell text. This helps when you share your screen or take a screenshot.
+              </p>
+              <ul>
+                <li>
+                  In the data preview, each non-empty cell shows a mask in place of its text. Empty
+                  cells still show as empty.
+                </li>
+                <li>
+                  In the result preview, the row values and the readable document text are hidden.
+                </li>
+                <li>
+                  The toggle is off by default and is not saved. File names, search, downloads and
+                  the merge use the real values. Turn the toggle off to see the text again.
+                </li>
+              </ul>
+
               <h3>Output file names</h3>
               <p>
                 Set the name with a pattern. {'{{Column}}'} inserts a value and {'{{Index}}'} adds a
@@ -649,6 +668,10 @@ export default function Guide({
                 The list shows each document with its row number and the values used. Use the search
                 box to find one by file name or by text. Choose <strong>Show text</strong> to read
                 the merged text without opening Word.
+              </p>
+              <p>
+                Turn on <strong>Mask values</strong> to hide the row values and the document text in
+                this list while you share your screen. The files do not change.
               </p>
               <p>
                 A document with a problem gets an amber label, for example a placeholder with no
@@ -841,6 +864,14 @@ export default function Guide({
                         The review step lists up to 100 missing or empty cells for typed or picked
                         values. Entered values stay in the tab and are not saved. A pick list shows
                         up to 50 saved values.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Mask values</td>
+                      <td>
+                        Display only, off by default and not saved. Hides cell text in the data
+                        preview, the result row values and the readable document text. File names,
+                        search, downloads and the merge use the real values.
                       </td>
                     </tr>
                     <tr>
