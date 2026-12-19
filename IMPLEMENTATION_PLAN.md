@@ -74,6 +74,52 @@ syntax. Items 5 to 7 are small follow-ups. Items 8 and 9 stay out until the owne
 6. Do not add AI chat, model keys, connectors, telemetry or a shared library. Those need a new
    plan, a server and a new privacy statement, and they change the product promise.
 
+### 0.4 Follow-up ideas, ranked (2026-12-19)
+
+These ideas come after the v0.1.0 work and the UI refresh. They keep the product static and
+client-side unless noted. Ranked by user value and fit with the product promise.
+
+1. **Record real-app compatibility and screen-reader checks.** The guide promises Word,
+   LibreOffice and Google Docs output and the app aims for WCAG 2.2 AA. No manual results are
+   recorded yet. Test real `.docx` and `.xlsx` files in Chrome, Firefox and Safari, and do one
+   VoiceOver or NVDA pass. This closes the biggest proof gap.
+2. **Support Word `MERGEFIELD` fields next to `{{...}}`.** Many legal teams have templates with
+   Word's own merge fields. Rewriting every field is a barrier. Detect and merge both syntaxes,
+   and list the fields in preflight. No server is needed.
+3. **Add a template health check before merge.** Flag tracked changes, comments, content
+   controls, macros, password protection, embedded objects and other constructs that will be
+   dropped or changed. Warn before merge, not after a document is sent.
+4. **Let users choose which rows to merge.** Real sheets hold inactive clients, test rows,
+   duplicates and several batches. Add a row filter or checkbox selection in the preview, and
+   record the selection in the report.
+5. **Verify a report and ZIP in the browser.** The report digest and verify command exist only
+   in the CLI. Add a drop area in the app that runs the same check, so people who do not use a
+   terminal can confirm that no file changed.
+6. **Paste table data from the clipboard.** For small batches, data is often already in a
+   spreadsheet or an email. Read tab-separated text with the existing parser and show the same
+   preview, so there is no save-file step.
+7. **Remember a template's setup.** Save the column mapping, output pattern, rules and chosen
+   data file with the template in IndexedDB. This saves time and avoids repeat-entry mistakes
+   for monthly batches.
+8. **Split a batch into groups by a column.** Firms often send letters to separate courts,
+   offices or regions. Offer one ZIP per value, so users do not sort one large ZIP by hand.
+9. **Make it an installable offline app.** Court offices and legal aid clinics can have weak
+   internet. Add install and offline cache after the trust features, because a service worker
+   affects the CSP, the no-network guard and update behaviour.
+10. **Add interface languages and right-to-left layout.** The output handles right-to-left
+    text, but the interface is English only. This expands who can use the tool. It is larger
+    work and needs native review.
+
+Hold for now:
+
+- **Word add-in:** only if users ask. It needs a hosted HTTPS page and a new privacy statement.
+- **Shared template library:** it breaks the no-backend promise and needs a new product decision.
+- **PDF export:** in-browser DOCX-to-PDF is heavy and can change layout. Use Word's own export
+  until user demand is clear.
+
+The best next slice is items 1 to 5. It raises trust and daily usefulness without changing the
+product promise.
+
 ---
 
 ## 1. Verdict
