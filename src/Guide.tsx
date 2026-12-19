@@ -1059,6 +1059,9 @@ export default function Guide({
                 Open LegalMerge
                 <Icon name="arrow-right" size={15} />
               </button>
+              <a className="btn btn-ghost btn-lg" href="#main-content">
+                Back to top
+              </a>
             </div>
           </div>
         </div>

@@ -3,6 +3,31 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Keep the page width outside Tailwind's utilities layer, so the intended
+   measure wins over the built-in .container utility. */
+.container {
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding-inline: 20px;
+}
+
+.container.privacy-page {
+  max-width: 900px;
+}
+
+@media (min-width: 768px) {
+  .container {
+    padding-inline: 32px;
+  }
+}
+
+@media (max-width: 380px) {
+  .container {
+    padding-inline: 16px;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Base                                                               */
 /* ------------------------------------------------------------------ */
@@ -103,9 +128,9 @@
   .aurora {
     position: absolute;
     border-radius: 50%;
-    filter: blur(70px);
-    opacity: 0.55;
-    animation: drift 26s var(--ease-out) infinite alternate;
+    filter: blur(90px);
+    opacity: 0.22;
+    animation: drift 30s var(--ease-out) infinite alternate;
     will-change: transform;
   }
 
@@ -114,7 +139,7 @@
     left: -8vmax;
     width: 52vmax;
     height: 52vmax;
-    background: radial-gradient(circle at 30% 30%, rgba(120, 160, 255, 0.5), transparent 62%);
+    background: radial-gradient(circle at 30% 30%, rgba(120, 160, 255, 0.32), transparent 62%);
   }
 
   .aurora-b {
@@ -122,7 +147,7 @@
     right: -14vmax;
     width: 46vmax;
     height: 46vmax;
-    background: radial-gradient(circle at 60% 40%, rgba(255, 190, 130, 0.36), transparent 62%);
+    background: radial-gradient(circle at 60% 40%, rgba(255, 190, 130, 0.18), transparent 62%);
     animation-delay: -9s;
     animation-duration: 32s;
   }
@@ -132,26 +157,26 @@
     left: 22vmax;
     width: 48vmax;
     height: 48vmax;
-    background: radial-gradient(circle at 50% 50%, rgba(160, 255, 214, 0.22), transparent 65%);
+    background: radial-gradient(circle at 50% 50%, rgba(160, 255, 214, 0.1), transparent 65%);
     animation-delay: -16s;
     animation-duration: 38s;
   }
 
   .dark .aurora {
-    opacity: 0.4;
+    opacity: 0.2;
   }
 
   .grain {
     position: absolute;
     inset: 0;
-    opacity: 0.035;
+    opacity: 0.02;
     mix-blend-mode: multiply;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
   .dark .grain {
     mix-blend-mode: screen;
-    opacity: 0.05;
+    opacity: 0.03;
   }
 
   @keyframes drift {
@@ -160,19 +185,6 @@
     }
     to {
       transform: translate3d(3vmax, 4vmax, 0) scale(1.12);
-    }
-  }
-
-  .container {
-    width: 100%;
-    max-width: 1080px;
-    margin-inline: auto;
-    padding-inline: 20px;
-  }
-
-  @media (min-width: 768px) {
-    .container {
-      padding-inline: 32px;
     }
   }
 
@@ -318,13 +330,13 @@
   /* ---------------------------------------------------------------- */
 
   .hero {
-    padding: 44px 0 28px;
+    padding: 40px 0 22px;
     text-align: center;
   }
 
   @media (min-width: 768px) {
     .hero {
-      padding: 58px 0 34px;
+      padding: 48px 0 26px;
     }
   }
 
@@ -332,7 +344,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    margin: 0 0 22px;
+    margin: 0 0 18px;
     padding: 5px 12px 5px 10px;
     border: 1px solid var(--border);
     border-radius: 999px;
@@ -377,10 +389,10 @@
 
   .display {
     margin: 0;
-    font-size: clamp(1.9rem, 4.6vw, 2.95rem);
+    font-size: clamp(1.9rem, 4.3vw, 2.78rem);
     line-height: 1.06;
     font-weight: 600;
-    letter-spacing: -0.038em;
+    letter-spacing: -0.034em;
     text-wrap: balance;
   }
 
@@ -399,7 +411,7 @@
 
   .lede {
     max-width: 46ch;
-    margin: 18px auto 0;
+    margin: 14px auto 0;
     font-size: clamp(14.5px, 1.5vw, 16.5px);
     line-height: 1.55;
     color: var(--text-muted);
@@ -459,7 +471,7 @@
   .stepper-wrap {
     display: flex;
     justify-content: center;
-    margin: 0 auto 26px;
+    margin: 0 auto 22px;
   }
 
   .stepper {
@@ -596,7 +608,7 @@
     padding: 16px;
     border: 1px solid var(--border);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    background: var(--surface-2);
   }
 
   .grid-split {
@@ -1104,8 +1116,8 @@
     display: grid;
     place-items: center;
     gap: 6px;
-    padding: 34px 20px;
-    border: 1px dashed var(--border);
+    padding: 30px 20px;
+    border: 1px solid var(--border);
     border-radius: var(--r-lg);
     background: var(--surface-2);
     color: var(--text-muted);
@@ -1132,16 +1144,17 @@
   }
 
   .checklist-section {
+    padding-top: 4px;
     padding-bottom: 18px;
   }
 
   .checklist-card {
-    padding: 22px;
+    padding: 20px;
   }
 
   @media (min-width: 768px) {
     .checklist-card {
-      padding: 24px 30px;
+      padding: 22px 26px;
     }
   }
 
@@ -1182,16 +1195,34 @@
 
   .checklist {
     display: grid;
+    grid-template-columns: 1fr;
     gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
+  @media (min-width: 560px) {
+    .checklist {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .checklist {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
   .checklist-item {
     display: flex;
     align-items: flex-start;
     gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
   }
 
   .checklist-mark {
@@ -1207,6 +1238,11 @@
     font-size: 11px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+
+  .checklist-item[data-done='true'] {
+    border-color: color-mix(in srgb, var(--ok) 24%, var(--border));
+    background: color-mix(in srgb, var(--ok-soft) 55%, var(--surface-2));
   }
 
   .checklist-item[data-done='true'] .checklist-mark {
@@ -1235,13 +1271,6 @@
     font-size: 12.5px;
     line-height: 1.45;
     color: var(--text-muted);
-  }
-
-  .checklist-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 14px;
   }
 
   /* ---------------------------------------------------------------- */
@@ -2122,6 +2151,13 @@
     }
   }
 
+  .privacy-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 16px;
+  }
+
   .guide-table td {
     max-width: none;
     white-space: normal;
@@ -2249,7 +2285,9 @@
 
   .guide-cta {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
+    gap: 8px;
     padding: 14px 0 4px;
   }
 
@@ -2288,6 +2326,20 @@
   .prose-card strong {
     color: var(--text);
     font-weight: 600;
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .nav,
+    .stepper,
+    .scrim {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    .nav,
+    .stepper {
+      background: var(--surface);
+    }
   }
 }
 
@@ -2403,6 +2455,39 @@
   @media (max-width: 640px) {
     .brand {
       min-height: 44px;
+    }
+
+    .prose-card {
+      padding: 20px;
+    }
+
+    .guide-stack,
+    .privacy-stack {
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .guide-toc {
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      overflow-x: auto;
+      padding: 8px;
+      border-radius: var(--r-lg);
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .guide-toc::-webkit-scrollbar {
+      display: none;
+    }
+
+    .guide-toc .toc-link {
+      flex: none;
+      white-space: nowrap;
+    }
+
+    .guide-table {
+      min-width: 680px;
     }
 
     .map-table select {
@@ -2542,7 +2627,6 @@
       width: 100%;
     }
 
-    .checklist-actions .btn,
     .empty-actions .btn,
     .checklist-hide {
       min-height: 44px;
@@ -2579,10 +2663,6 @@
   }
 
   @media (max-width: 380px) {
-    .container {
-      padding-inline: 16px;
-    }
-
     .nav-link {
       padding: 10px 8px;
     }

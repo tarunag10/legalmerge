@@ -1295,7 +1295,7 @@ export default function App({
     reviewed,
     hasDocs: docs.length > 0,
   });
-  const showChecklist = isFirstRun && !checklistDismissed && docs.length === 0 && step < 3;
+  const showChecklist = isFirstRun && !checklistDismissed && docs.length === 0 && step === 1;
 
   const downloadAsZip = async () => {
     setIsDownloading(true);
@@ -1377,25 +1377,27 @@ export default function App({
         </p>
         {step < 4 && (
           <>
-            <section className="container">
-              <div className="hero reveal">
-                <p className="eyebrow">
-                  <span className="pulse-dot" aria-hidden="true" />
-                  Runs in your browser. Files never leave this device.
-                </p>
-                <h1 className="display">
-                  One template in.
-                  <br />
-                  <span className="display-accent">A letter for each client out.</span>
-                </h1>
-                <p className="lede">
-                  Pair a Word template with a spreadsheet. LegalMerge builds one ready-to-send
-                  document for every row.
-                </p>
-              </div>
-            </section>
+            {step === 1 && (
+              <section className="container">
+                <div className="hero reveal">
+                  <p className="eyebrow">
+                    <span className="pulse-dot" aria-hidden="true" />
+                    Runs in your browser. Files never leave this device.
+                  </p>
+                  <h1 className="display">
+                    One template in.
+                    <br />
+                    <span className="display-accent">A letter for each client out.</span>
+                  </h1>
+                  <p className="lede">
+                    Pair a Word template with a spreadsheet. LegalMerge builds one ready-to-send
+                    document for every row.
+                  </p>
+                </div>
+              </section>
+            )}
 
-            <div className="container">
+            <div className="container" style={{ paddingTop: step === 1 ? 0 : 24 }}>
               <div className="stepper-wrap">
                 <div className="stepper" role="group" aria-label="Steps">
                   {STEPS.map((s) => {
@@ -1428,55 +1430,6 @@ export default function App({
               </p>
             </div>
           </>
-        )}
-
-        {showChecklist && (
-          <section className="container checklist-section" aria-labelledby="checklist-title">
-            <div className="card checklist-card reveal">
-              <div className="checklist-head">
-                <div>
-                  <p className="checklist-kicker">First time here?</p>
-                  <h2 id="checklist-title" className="checklist-title">
-                    Make your first letter in four steps
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm checklist-hide"
-                  onClick={dismissChecklist}
-                >
-                  Hide list
-                </button>
-              </div>
-              <div className="checklist-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleLoadSample}
-                  disabled={isLoadingSample}
-                >
-                  <Icon name="spark" size={15} />
-                  {isLoadingSample ? 'Loading sample…' : 'Load sample project'}
-                </button>
-              </div>
-              <ol className="checklist">
-                {checklist.map((item, index) => (
-                  <li key={item.id} className="checklist-item" data-done={item.done}>
-                    <span className="checklist-mark" aria-hidden="true">
-                      {item.done ? <Icon name="check" size={11} /> : index + 1}
-                    </span>
-                    <div className="checklist-copy">
-                      <p className="checklist-label">
-                        <span className="sr-only">{item.done ? 'Done: ' : 'To do: '}</span>
-                        {item.title}
-                      </p>
-                      <p className="checklist-detail">{item.detail}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </section>
         )}
 
         <div className="container" style={{ paddingBottom: 12, paddingTop: step === 4 ? 28 : 0 }}>
@@ -1684,17 +1637,15 @@ export default function App({
                           >
                             Import pack
                           </button>
-                          {!showChecklist && (
-                            <button
-                              type="button"
-                              className="btn btn-primary"
-                              onClick={handleLoadSample}
-                              disabled={isLoadingSample}
-                            >
-                              <Icon name="spark" size={15} />
-                              {isLoadingSample ? 'Loading sample…' : 'Load sample project'}
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={handleLoadSample}
+                            disabled={isLoadingSample}
+                          >
+                            <Icon name="spark" size={15} />
+                            {isLoadingSample ? 'Loading sample…' : 'Load sample project'}
+                          </button>
                         </div>
                       </div>
                     ) : (
@@ -1802,9 +1753,9 @@ export default function App({
               <div>
                 <div className="card-head">
                   <div>
-                    <h2 className="section-title" ref={stepHeadingRef} tabIndex={-1}>
+                    <h1 className="section-title" ref={stepHeadingRef} tabIndex={-1}>
                       Add your data
-                    </h2>
+                    </h1>
                     <p className="section-sub">
                       A CSV, TSV or Excel file with one row per document.
                     </p>
@@ -1925,17 +1876,15 @@ export default function App({
                           >
                             Choose a data file
                           </button>
-                          {!showChecklist && (
-                            <button
-                              type="button"
-                              className="btn btn-primary"
-                              onClick={handleLoadSample}
-                              disabled={isLoadingSample}
-                            >
-                              <Icon name="spark" size={15} />
-                              {isLoadingSample ? 'Loading sample…' : 'Load sample project'}
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={handleLoadSample}
+                            disabled={isLoadingSample}
+                          >
+                            <Icon name="spark" size={15} />
+                            {isLoadingSample ? 'Loading sample…' : 'Load sample project'}
+                          </button>
                         </div>
                       </div>
                     ) : (
@@ -2015,9 +1964,9 @@ export default function App({
                 </p>
                 <div className="card-head">
                   <div>
-                    <h2 className="section-title" ref={stepHeadingRef} tabIndex={-1}>
+                    <h1 className="section-title" ref={stepHeadingRef} tabIndex={-1}>
                       Review and generate
-                    </h2>
+                    </h1>
                     <p className="section-sub">Check the pair, then make the batch.</p>
                   </div>
                   <span className="status-pill status-idle">
@@ -2716,6 +2665,44 @@ export default function App({
             )}
           </div>
         </div>
+
+        {showChecklist && (
+          <section className="container checklist-section" aria-labelledby="checklist-title">
+            <div className="card checklist-card reveal">
+              <div className="checklist-head">
+                <div>
+                  <p className="checklist-kicker">First time here?</p>
+                  <h2 id="checklist-title" className="checklist-title">
+                    Make your first letter in four steps
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm checklist-hide"
+                  onClick={dismissChecklist}
+                >
+                  Hide list
+                </button>
+              </div>
+              <ol className="checklist">
+                {checklist.map((item, index) => (
+                  <li key={item.id} className="checklist-item" data-done={item.done}>
+                    <span className="checklist-mark" aria-hidden="true">
+                      {item.done ? <Icon name="check" size={11} /> : index + 1}
+                    </span>
+                    <div className="checklist-copy">
+                      <p className="checklist-label">
+                        <span className="sr-only">{item.done ? 'Done: ' : 'To do: '}</span>
+                        {item.title}
+                      </p>
+                      <p className="checklist-detail">{item.detail}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        )}
       </main>
 
       <footer className="footer">

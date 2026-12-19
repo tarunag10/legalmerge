@@ -7,6 +7,17 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Visual and layout refresh across every page. The background is quieter, corners and shadows are
+  softer, and panels use a calmer surface. The page measure is now capped at 1080px, so content
+  stays centered and easy to scan. The first-run checklist now sits below the task card, so the
+  upload area is visible on the first screen. The large hero is shown only on step 1. Step 2 and
+  step 3 headings are now the page main heading. Privacy is a single readable column inside a
+  narrower centered measure. The mobile guide has a compact horizontal contents row, horizontally
+  scrollable tables and a Back to top link. The Privacy and Guide footers also have a Back to top
+  link.
+
 ### Added
 
 - `merge-report.json` now has a `digest`: SHA-256 over the sorted-key, no-whitespace report JSON,
