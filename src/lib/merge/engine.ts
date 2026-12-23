@@ -20,7 +20,7 @@ export type MergeOptions = {
 export type MergeTraceEntry = {
   /** 1-based data row number. */
   row: number;
-  /** Data column that gave the value. Null when a blank fallback was used. */
+  /** Data column that gave the value. Null for a blank fallback, generated index or unbound manual fill. */
   column: string | null;
   placeholder: string;
 };
@@ -31,7 +31,7 @@ export type MergeOutput = {
   /** Readable text of the merged body, for a preview. */
   text: string;
   issues: MergeIssue[];
-  /** One entry for each placeholder that got a value, in template order. */
+  /** One entry per placeholder and source column, in template order. */
   trace: MergeTraceEntry[];
 };
 
@@ -69,11 +69,11 @@ function sourceColumn(
 ): string | null {
   if (!columnMap) return rowColumn;
   if (Object.prototype.hasOwnProperty.call(columnMap, placeholder)) {
-    return columnMap[placeholder] ?? rowColumn;
+    return columnMap[placeholder] ?? null;
   }
   const wanted = placeholder.toLowerCase();
   for (const key of Object.keys(columnMap)) {
-    if (key.toLowerCase() === wanted) return columnMap[key] ?? rowColumn;
+    if (key.toLowerCase() === wanted) return columnMap[key] ?? null;
   }
   return rowColumn;
 }
@@ -115,13 +115,14 @@ export async function mergeRows(
       patched.set(part, result.xml);
       issues.push(...result.issues);
       for (const value of result.values) {
-        const key = value.placeholder.toLowerCase();
+        const mapKey = value.placeholder === '.' ? (value.column ?? '') : value.placeholder;
+        const column = sourceColumn(options.columnMap, mapKey, value.column);
+        const key = JSON.stringify([value.placeholder.toLowerCase(), column]);
         if (traced.has(key)) continue;
         traced.add(key);
-        const mapKey = value.placeholder === '.' ? (value.column ?? '') : value.placeholder;
         trace.push({
           row: index + 1,
-          column: sourceColumn(options.columnMap, mapKey, value.column),
+          column,
           placeholder: value.placeholder,
         });
       }
