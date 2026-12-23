@@ -11,13 +11,19 @@ test('session mode honours deletion of an existing saved template and undo', asy
   await page.getByRole('switch', { name: 'Session only' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
 
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.locator('#edit-name').fill('Temporary name');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  const temporary = page.locator('.row-pick', { hasText: 'Temporary name' });
+  await expect(temporary).toBeVisible();
   const remove = async () => {
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(saved).toHaveCount(0);
+    await expect(page.locator('.row-pick')).toHaveCount(0);
   };
   await remove();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(temporary).toBeVisible();
   await page.reload();
   await expect(saved).toBeVisible();
   await remove();

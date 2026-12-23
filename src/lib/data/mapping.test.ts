@@ -57,6 +57,15 @@ describe('rowsForMapping', () => {
     expect(rows[0]).toEqual({ 'Client Name': 'Ada', ClientName: 'Ada' });
   });
 
+  it('prevents an old case variant winning over a manual mapping', () => {
+    const mapping = resolveMapping(['Client', 'Original'], ['client', 'Buyer'], {
+      Client: 'Buyer',
+      Original: 'client',
+    });
+    const rows = rowsForMapping([{ client: 'Old', Buyer: 'New' }], mapping);
+    expect(rows).toEqual([{ Client: 'New', Buyer: 'New', Original: 'Old' }]);
+  });
+
   it('removes unbound values including case variants without changing the source', () => {
     const source = [{ Amount: '100', AMOUNT: '200', Other: 'x' }];
     const rows = rowsForMapping(source, [

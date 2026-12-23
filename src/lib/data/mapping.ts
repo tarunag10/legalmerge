@@ -60,9 +60,12 @@ export function resolveMapping(
 export function rowsForMapping(rows: DatasetRow[], mapping: ColumnMapping[]): DatasetRow[] {
   const aliases = mapping.filter((entry) => entry.column && entry.column !== entry.placeholder);
 
-  // A manual "No column" must also suppress the engine's case-insensitive fallback.
+  // Remove old spellings before applying overrides, since exact matches win
+  // over case-insensitive lookup. Read every alias from the unmodified source.
   const excluded = new Set(
-    mapping.filter((entry) => !entry.column).map((entry) => entry.placeholder.trim().toLowerCase()),
+    mapping
+      .filter((entry) => entry.column !== entry.placeholder)
+      .map((entry) => entry.placeholder.trim().toLowerCase()),
   );
 
   return rows.map((row) => {

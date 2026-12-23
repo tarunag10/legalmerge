@@ -357,7 +357,7 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
       id: 'unmatched',
       status: 'warn',
       title: `${unmatched.length} without a column`,
-      detail: 'These stay as they are in every document.',
+      detail: 'Without a manual answer, these fields have no mapped value.',
       names: unmatched,
     });
   }

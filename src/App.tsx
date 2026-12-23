@@ -390,6 +390,7 @@ export default function App({
   } | null>(null);
   const [preview, setPreview] = useState<{
     id: string;
+    templateBytes: Uint8Array;
     columns: string[];
     rows: Record<string, string>[];
   } | null>(null);
@@ -520,7 +521,7 @@ export default function App({
           if (alive) {
             setPreflight(report);
             setCheckedRevision(revision);
-            setPreview({ id: dataFile.id, columns: dataFile.columns, rows });
+            setPreview({ id: dataFile.id, templateBytes: bytes, columns: dataFile.columns, rows });
             setReviewedPair(`${dataFile.id}:${template.id}`);
           }
         } catch (error) {
@@ -531,6 +532,7 @@ export default function App({
 
     return () => {
       alive = false;
+      cancelMergeRef.current?.();
       clearTimeout(timer);
     };
   }, [step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState, revision]);
@@ -539,7 +541,7 @@ export default function App({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // A dialog is open, so the page shortcuts stay out of the way.
-      if (pendingDelete || settingsOpen || editingTemplateId || packPreview || packExportTemplate)
+      if (isGenerating || pendingDelete || settingsOpen || editingTemplateId || packPreview || packExportTemplate)
         return;
       if (e.ctrlKey || e.metaKey) {
         switch (e.key) {
@@ -580,6 +582,7 @@ export default function App({
     step,
     onNavigate,
     onCycleTheme,
+    isGenerating,
     pendingDelete,
     settingsOpen,
     editingTemplateId,
@@ -868,15 +871,29 @@ export default function App({
     setStorageError(null);
 
     if (held.persisted) {
+      const warnWhileRestoring = (event: BeforeUnloadEvent) => {
+        event.preventDefault();
+        event.returnValue = true;
+      };
+      setAnnouncement('Restoring the saved copy. Wait before reloading.');
+      window.addEventListener('beforeunload', warnWhileRestoring);
       try {
         if (held.kind === 'template') await putTemplate(held.persisted);
         else await putDataFile(held.persisted);
       } catch (error) {
         setStorageError(toUserMessage(error));
+        setAnnouncement('Restore failed.');
+        if (!undos.pending) {
+          undos.hold(held);
+          setUndoToast('Restore failed. Try again.');
+        }
         return;
+      } finally {
+        window.removeEventListener('beforeunload', warnWhileRestoring);
       }
     }
 
+    setAnnouncement('Restored.');
     if (held.kind === 'template') {
       const record = held.record;
       setTemplates((prev) =>
@@ -909,6 +926,7 @@ export default function App({
       return;
     }
 
+    cancelMergeRef.current?.();
     undos?.clear();
     setUndoToast(null);
     setPreview(null);
@@ -1144,18 +1162,10 @@ export default function App({
   };
 
   const handleGenerate = async () => {
-    if (checking || !preflight?.canMerge || isGenerating) return;
+    if (checking || !preflight?.canMerge || isGenerating || cancelMergeRef.current) return;
     const template = templates.find((t) => t.id === templateId);
     const dataFile = dataFiles.find((f) => f.id === dataFileId);
     if (!template || !dataFile) return;
-
-    let templateBytes: Uint8Array;
-    try {
-      templateBytes = new Uint8Array(await template.bytes.arrayBuffer());
-    } catch {
-      setMergeError('The saved template could not be read. Upload it again.');
-      return;
-    }
 
     // Use the exact row snapshot that passed preflight, including for session-only files.
     if (!preview || preview.id !== dataFile.id) return;
@@ -1176,7 +1186,7 @@ export default function App({
     setIsGenerating(true);
 
     const run = startMerge(
-      templateBytes,
+      preview.templateBytes,
       filledRows,
       {
         missing: 'keep',
@@ -1195,10 +1205,16 @@ export default function App({
       },
       preflight ? toReportPreflight(preflight) : undefined,
     );
-    cancelMergeRef.current = run.cancel;
+    let cancelled = false;
+    cancelMergeRef.current = () => {
+      if (cancelled) return;
+      cancelled = true;
+      run.cancel();
+    };
 
     try {
       const result = await run.promise;
+      if (cancelled) throw new MergeCancelled();
       logEvent('merge:finished', {
         documents: result.outputs.length,
         issues: result.report.summary.documentsWithIssues,
@@ -1229,7 +1245,7 @@ export default function App({
         logEvent('merge:cancelled');
         setMergeError('The merge was cancelled. No files were made.');
       } else {
-        logEvent('merge:failed', { message: toUserMessage(error).slice(0, 80) });
+        logEvent('merge:failed');
         setMergeError(toUserMessage(error));
       }
     } finally {
@@ -1305,7 +1321,7 @@ export default function App({
     ...(selectedData?.columns ?? []).slice(0, 4).map((column) => `{{${column}}}`),
   ];
   const canOpenStep = (n: number) =>
-    n < step || (n === 2 && !!templateId) || (n === 3 && !!templateId && !!dataFileId);
+    !isGenerating && (n < step || (n === 2 && !!templateId) || (n === 3 && !!templateId && !!dataFileId));
   const reviewed = !!templateId && !!dataFileId && reviewedPair === `${dataFileId}:${templateId}`;
   const checklist = firstRunChecklist({
     hasTemplate: !!selectedTemplate,
@@ -1379,6 +1395,7 @@ export default function App({
             <button
               type="button"
               className="icon-btn"
+              disabled={isGenerating}
               onClick={openSettings}
               title="Settings"
               aria-label="Settings"
@@ -1455,7 +1472,7 @@ export default function App({
             {sessionOnly && (
               <div className="notice notice-warn" style={{ marginBottom: 18 }}>
                 <Icon name="clock" size={15} />
-                <p>Session only is on. Saved files stay in this tab and are gone after a reload.</p>
+                <p>Session only is on. New saves and edits disappear on reload. Previously saved files remain until deleted.</p>
               </div>
             )}
 

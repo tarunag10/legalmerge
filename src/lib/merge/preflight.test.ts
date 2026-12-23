@@ -554,3 +554,21 @@ describe('buildPreflight', () => {
     });
   });
 });
+
+it('uses the final projection for names and decisions while rules inspect source columns', () => {
+  const report = buildPreflightReport(
+    input({
+      placeholders: ['Signed'],
+      columns: ['Signed'],
+      rows: [{ Signed: 'yes' }, { Signed: 'yes' }],
+      mapping: { Signed: null },
+      fileNamePattern: '{{Signed}}',
+      blocks: [{ kind: 'if', field: 'Signed' }],
+      mergeRows: [{ Signed: 'yes' }, {}],
+      rules: [{ kind: 'required', column: 'Signed', level: 'block' }],
+    }),
+  );
+  expect(report.canMerge).toBe(true);
+  expect(report.duplicateFileNames).toEqual([]);
+  expect(report.branches).toEqual([{ kind: 'if', field: 'Signed', shownRows: 1, hiddenRows: 1 }]);
+});
