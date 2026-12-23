@@ -62,8 +62,9 @@ the next step. Delete asks for a confirm and can be undone for 5 seconds, Settin
 data" and a session-only switch that skips writes, and a saved template can be exported back to
 its original file. Before a merge, a preflight check lists the template parts, matched and unmatched
 placeholders, conditional branches, repeat row counts, data rules, empty values and repeated
-file names. A template health check flags tracked changes, comments, content controls, Word
-MERGEFIELD fields, editing restrictions, macros and embedded objects. Each finding is an
+file names. Templates can use `{{Name}}` placeholders or native Word `MERGEFIELD` fields (simple
+and complex, in one paragraph). A template health check flags tracked changes, comments, content
+controls, unsupported Word MERGEFIELD fields, editing restrictions, macros and embedded objects. Each finding is an
 amber warning that says what the merge does, and it goes into the merge report. The review step also has a guided fill table for placeholders with no column and
 empty cells. Entered values stay in the tab memory, do not change the saved data file, and can
 be removed with **Clear entered values**. The data and result previews have a **Mask values**

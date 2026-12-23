@@ -1,5 +1,6 @@
 import type { TemplateBlockSummary } from './blocks';
 import { inspectPartTemplate } from './expand';
+import { collectMergeFieldNames, normalizeMergeFields } from './fields';
 import { openDocx, readPart, type DocxPackage } from './package';
 import { decodeXmlText } from './text';
 
@@ -19,6 +20,8 @@ export type TemplateInspection = {
   placeholders: string[];
   /** Conditional branches and repeat blocks, in template order, without duplicates. */
   blocks: TemplateBlockSummary[];
+  /** Word MERGEFIELD field names, in template order, without duplicates. */
+  mergeFields: string[];
   /** Word features that the merge copies unchanged or only partly handles. */
   health: TemplateHealthCode[];
   package: DocxPackage;
@@ -40,7 +43,7 @@ function hasMergeField(xml: string): boolean {
   let codes = '';
   const instr = /<w:instrText\b[^>]*>([\s\S]*?)<\/w:instrText>/gi;
   while ((match = instr.exec(xml)) !== null) {
-    codes += `${decodeXmlText(match[1] ?? '')} `;
+    codes += decodeXmlText(match[1] ?? '');
   }
   return /\bMERGEFIELD\b/i.test(codes);
 }
@@ -61,7 +64,7 @@ function inspectHealth(pkg: DocxPackage, partXml: Map<string, string>): Template
     health.push('content-controls');
   }
 
-  if (xmlParts.some(hasMergeField)) {
+  if (xmlParts.some((xml) => hasMergeField(normalizeMergeFields(xml)))) {
     health.push('merge-fields');
   }
 
@@ -99,11 +102,20 @@ export async function inspectTemplate(bytes: Uint8Array): Promise<TemplateInspec
   const seen = new Set<string>();
   const blocks: TemplateBlockSummary[] = [];
   const seenBlocks = new Set<string>();
+  const mergeFields: string[] = [];
+  const seenFields = new Set<string>();
   const partXml = new Map<string, string>();
 
   for (const part of pkg.parts) {
     const xml = readPart(pkg, part);
     partXml.set(part, xml);
+    for (const name of collectMergeFieldNames(xml)) {
+      const key = name.toLowerCase();
+      if (!seenFields.has(key)) {
+        seenFields.add(key);
+        mergeFields.push(name);
+      }
+    }
     const info = inspectPartTemplate(xml);
     for (const name of info.placeholders) {
       const key = name.toLowerCase();
@@ -122,7 +134,7 @@ export async function inspectTemplate(bytes: Uint8Array): Promise<TemplateInspec
 
   const health = inspectHealth(pkg, partXml);
 
-  return { parts: pkg.parts, placeholders, blocks, health, package: pkg };
+  return { parts: pkg.parts, placeholders, blocks, mergeFields, health, package: pkg };
 }
 
 /** Placeholder names only. Throws AppError when the file is not a usable .docx. */

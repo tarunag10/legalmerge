@@ -9,6 +9,7 @@ import {
   type ParsedTemplate,
   type TemplateBlockSummary,
 } from './blocks';
+import { normalizeMergeFields } from './fields';
 import type { MergeIssue, MissingBehaviour } from './merge';
 import { applyReplacementsToSlice, parseRuns, renderTextNode, type XmlTextNode } from './text';
 import { lookupValue } from './values';
@@ -241,10 +242,11 @@ function classifyBlocks(xml: string, nodes: XmlTextNode[], template: ParsedTempl
 }
 
 export function analysePart(xml: string): PartAnalysis {
-  const { nodes, projection } = parseRuns(xml);
+  const normalized = normalizeMergeFields(xml);
+  const { nodes, projection } = parseRuns(normalized);
   const template = parseTemplate(projection);
-  const elements = classifyBlocks(xml, nodes, template);
-  return { xml, nodes, projection, template, elements };
+  const elements = classifyBlocks(normalized, nodes, template);
+  return { xml: normalized, nodes, projection, template, elements };
 }
 
 export function inspectPartTemplate(xml: string): {

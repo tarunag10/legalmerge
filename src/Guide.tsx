@@ -313,6 +313,26 @@ export default function Guide({
                 <li>You can use the same placeholder many times in one document.</li>
               </ul>
 
+              <h3>Word MERGEFIELD fields</h3>
+              <p>
+                Word's own merge fields work next to {'{{Name}}'} placeholders. Insert them in Word
+                with Mailings &gt; Insert Merge Field. The field name is the column header.
+              </p>
+              <ul>
+                <li>Simple and complex merge fields in one paragraph are filled.</li>
+                <li>
+                  Field switches such as <code>\* MERGEFORMAT</code> are ignored. The value keeps
+                  the format of the first result run.
+                </li>
+                <li>
+                  A field that spans paragraphs, holds another field or has no readable name stays
+                  as it is. The preflight gives an amber warning.
+                </li>
+                <li>
+                  The preflight lists each field under <strong>Word merge fields found</strong>.
+                </li>
+              </ul>
+
               <h3>Conditional blocks and repeat rows</h3>
               <p>
                 Use block tags to show text for some rows, or to repeat text for a list in one cell.
@@ -581,8 +601,9 @@ export default function Guide({
                   reset in Word.
                 </li>
                 <li>
-                  <strong>Word MERGEFIELD fields:</strong> not filled. Use {'{{Name}}'}
-                  placeholders instead.
+                  <strong>Unsupported Word MERGEFIELD fields:</strong> a field that spans
+                  paragraphs, holds another field or has no readable name is not filled. Use{' '}
+                  {'{{Name}}'} or put the field in one paragraph.
                 </li>
                 <li>
                   <strong>Editing restrictions and macros:</strong> stay in each output file. Remove
@@ -872,9 +893,10 @@ export default function Guide({
                     <tr>
                       <td>Placeholders</td>
                       <td>
-                        {'{{Name}}'} placeholders plus {'{{#if Field}}'}, {'{{#unless Field}}'} and{' '}
+                        {'{{Name}}'} placeholders, native Word {'MERGEFIELD'} fields in one
+                        paragraph, plus {'{{#if Field}}'}, {'{{#unless Field}}'} and{' '}
                         {'{{#each Field}}'} blocks. Blocks cannot share the same paragraph range or
-                        table row. Native Word MERGEFIELD fields are not supported.
+                        table row.
                       </td>
                     </tr>
                     <tr>
@@ -911,10 +933,10 @@ export default function Guide({
                     <tr>
                       <td>Template health</td>
                       <td>
-                        The preflight flags tracked changes, comments, content controls, Word
-                        MERGEFIELD fields, editing restrictions, macros and embedded objects. Each
-                        finding is an amber warning and does not block the merge. The warnings go
-                        into the merge report.
+                        The preflight flags tracked changes, comments, content controls, unsupported
+                        Word MERGEFIELD fields, editing restrictions, macros and embedded objects.
+                        Each finding is an amber warning and does not block the merge. The warnings
+                        go into the merge report.
                       </td>
                     </tr>
                     <tr>
@@ -1048,8 +1070,12 @@ export default function Guide({
                     </tr>
                     <tr>
                       <td>Native MERGEFIELD fields</td>
-                      <td>Not supported</td>
-                      <td>Use {'{{Name}}'} placeholders. The preflight gives an amber warning.</td>
+                      <td>Supported</td>
+                      <td>
+                        Simple and complex fields in one paragraph. Switches are ignored and the
+                        first result run format is kept. Unsupported fields stay as they are and get
+                        an amber warning.
+                      </td>
                     </tr>
                     <tr>
                       <td>Corrupt, renamed or empty .docx</td>

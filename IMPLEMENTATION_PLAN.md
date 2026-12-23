@@ -83,9 +83,9 @@ client-side unless noted. Ranked by user value and fit with the product promise.
    LibreOffice and Google Docs output and the app aims for WCAG 2.2 AA. No manual results are
    recorded yet. Test real `.docx` and `.xlsx` files in Chrome, Firefox and Safari, and do one
    VoiceOver or NVDA pass. This closes the biggest proof gap.
-2. **Support Word `MERGEFIELD` fields next to `{{...}}`.** Many legal teams have templates with
-   Word's own merge fields. Rewriting every field is a barrier. Detect and merge both syntaxes,
-   and list the fields in preflight. No server is needed.
+2. **Support Word `MERGEFIELD` fields next to `{{...}}` (done 2026-12-23).** Many legal teams have
+   templates with Word's own merge fields. Rewriting every field is a barrier. Detect and merge
+   both syntaxes, and list the fields in preflight. No server is needed.
 3. **Add a template health check before merge (done 2026-12-19).** Flag tracked changes,
    comments, content controls, macros, password protection, embedded objects and other
    constructs that will be dropped or changed. Warn before merge, not after a document is

@@ -1,4 +1,5 @@
 import { parseTemplate } from './blocks';
+import { normalizeMergeFields } from './fields';
 import { parseRuns } from './text';
 
 export type PlaceholderMatch = {
@@ -46,6 +47,6 @@ export function findPlaceholders(
  * `{{.}}` and `{{@index}}` are not data names.
  */
 export function collectPlaceholders(xml: string): string[] {
-  const { projection } = parseRuns(xml);
+  const { projection } = parseRuns(normalizeMergeFields(xml));
   return parseTemplate(projection).placeholders;
 }

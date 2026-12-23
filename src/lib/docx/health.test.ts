@@ -54,7 +54,7 @@ describe('inspectTemplate health check', () => {
     expect((await inspectTemplate(template)).health).toEqual(['content-controls']);
   });
 
-  it('flags simple and complex MERGEFIELD fields but not the word in plain text', async () => {
+  it('ignores supported MERGEFIELD fields and flags fields that cannot be read', async () => {
     const simple = await buildDocx({
       'word/document.xml': docXml(
         para(
@@ -65,6 +65,13 @@ describe('inspectTemplate health check', () => {
     const complex = await buildDocx({
       'word/document.xml': docXml(
         para(
+          '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> MERGEFIELD ClientName </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Ada</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>',
+        ),
+      ),
+    });
+    const malformed = await buildDocx({
+      'word/document.xml': docXml(
+        para(
           '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> MERGEFIELD ClientName </w:instrText></w:r>',
         ),
       ),
@@ -73,8 +80,9 @@ describe('inspectTemplate health check', () => {
       'word/document.xml': docXml(para(run('The word MERGEFIELD is plain text.'))),
     });
 
-    expect((await inspectTemplate(simple)).health).toEqual(['merge-fields']);
-    expect((await inspectTemplate(complex)).health).toEqual(['merge-fields']);
+    expect((await inspectTemplate(simple)).health).toEqual([]);
+    expect((await inspectTemplate(complex)).health).toEqual([]);
+    expect((await inspectTemplate(malformed)).health).toEqual(['merge-fields']);
     expect((await inspectTemplate(plain)).health).toEqual([]);
   });
 

@@ -520,4 +520,37 @@ describe('buildPreflight', () => {
     const check = report.checks.find((item) => item.id === 'blocks');
     expect(check?.title).toBe('1 conditional branch, 1 repeat block');
   });
+
+  it('lists Word MERGEFIELD fields in the preflight and matches them like placeholders', async () => {
+    const template = await buildDocx({
+      'word/document.xml': docXml(
+        para(
+          '<w:fldSimple w:instr=" MERGEFIELD ClientName "><w:r><w:t>Ada</w:t></w:r></w:fldSimple>',
+          '<w:r><w:fldChar w:fldCharType="begin"/></w:r>',
+          '<w:r><w:instrText xml:space="preserve"> MERGEFIELD CaseNumber </w:instrText></w:r>',
+          '<w:r><w:fldChar w:fldCharType="separate"/></w:r>',
+          '<w:r><w:t>A-1</w:t></w:r>',
+          '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
+        ),
+      ),
+    });
+
+    const report = await buildPreflight(template, {
+      columns: ['ClientName', 'CaseNumber'],
+      rows: [{ ClientName: 'Ada', CaseNumber: 'A-1' }],
+      fileNamePattern: '{{ClientName}}',
+    });
+
+    expect(report.placeholders).toEqual(['ClientName', 'CaseNumber']);
+    expect(report.mergeFields).toEqual(['ClientName', 'CaseNumber']);
+    expect(report.matched).toEqual(['ClientName', 'CaseNumber']);
+    expect(report.status).toBe('ok');
+    expect(report.checks.some((check) => check.id.startsWith('health-'))).toBe(false);
+    const check = report.checks.find((item) => item.id === 'fields');
+    expect(check).toMatchObject({
+      status: 'ok',
+      title: '2 Word merge fields found',
+      names: ['ClientName', 'CaseNumber'],
+    });
+  });
 });

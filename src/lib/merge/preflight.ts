@@ -20,6 +20,7 @@ export type PreflightStatus = 'ok' | 'warn' | 'block';
 
 export type PreflightCheckId =
   | 'parts'
+  | 'fields'
   | 'placeholders'
   | 'unmatched'
   | 'empty'
@@ -68,9 +69,9 @@ const HEALTH_CHECKS: Record<
   },
   'merge-fields': {
     id: 'health-fields',
-    title: 'Word MERGEFIELD fields found',
+    title: 'Unsupported Word MERGEFIELD fields found',
     detail:
-      'Word merge fields are not filled. Replace them with {{Name}} placeholders, or run the merge in Word.',
+      'Some Word merge fields cannot be read. Put the field code and its result in one paragraph, avoid nested fields, or replace the field with a {{Name}} placeholder.',
   },
   protected: {
     id: 'health-protected',
@@ -117,6 +118,8 @@ export type PreflightReport = {
   checks: PreflightCheck[];
   parts: string[];
   placeholders: string[];
+  /** Word MERGEFIELD field names, merged like placeholders. */
+  mergeFields: string[];
   matched: string[];
   unmatched: string[];
   extraColumns: string[];
@@ -143,6 +146,8 @@ export type PreflightInput = {
   mapping?: MappingOverrides;
   /** Conditional branches and repeat blocks found in the template. */
   blocks?: TemplateBlockSummary[];
+  /** Word MERGEFIELD field names found in the template. */
+  mergeFields?: string[];
   /** Word features that need a check before merge. */
   health?: TemplateHealthCode[];
   /** Data rules saved with the template or the pack. */
@@ -257,6 +262,17 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     const check = HEALTH_CHECKS[code];
     if (!check) continue;
     checks.push({ ...check, status: 'warn' });
+  }
+
+  const mergeFields = input.mergeFields ?? [];
+  if (mergeFields.length > 0) {
+    checks.push({
+      id: 'fields',
+      status: 'ok',
+      title: `${mergeFields.length} Word merge ${mergeFields.length === 1 ? 'field' : 'fields'} found`,
+      detail: 'Word MERGEFIELD fields are merged the same as {{Name}} placeholders.',
+      names: mergeFields,
+    });
   }
 
   checks.push({
@@ -389,6 +405,7 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     checks,
     parts: input.parts,
     placeholders: input.placeholders,
+    mergeFields,
     matched,
     unmatched,
     extraColumns,
@@ -439,6 +456,7 @@ export async function buildPreflight(
   return buildPreflightReport({
     parts: inspection.parts,
     placeholders: inspection.placeholders,
+    mergeFields: inspection.mergeFields,
     blocks: inspection.blocks,
     health: inspection.health,
     ...input,

@@ -51,13 +51,12 @@ export function mergePartXml(
   options: MergePartOptions,
   part = 'word/document.xml',
 ): MergePartResult {
-  const initial = parseRuns(xml);
-  if (initial.nodes.length === 0) return { xml, issues: [], values: [] };
-
   const analysis = analysePart(xml);
+  if (analysis.nodes.length === 0) return { xml, issues: [], values: [] };
+
   const issues: MergeIssue[] = [];
   const reported = new Set<string>();
-  let workingXml = xml;
+  let workingXml = analysis.xml;
   let lookupValues = values;
   let synthetic: Map<string, SyntheticBinding> | undefined;
 
@@ -75,7 +74,10 @@ export function mergePartXml(
     synthetic = expanded.synthetic;
   }
 
-  const { nodes, projection } = workingXml === xml ? initial : parseRuns(workingXml);
+  const { nodes, projection } =
+    workingXml === analysis.xml
+      ? { nodes: analysis.nodes, projection: analysis.projection }
+      : parseRuns(workingXml);
   const matches = findPlaceholders(projection, nodes);
 
   const replacements: Replacement[] = [];

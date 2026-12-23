@@ -5,48 +5,48 @@ in [EVALS.md](EVALS.md).
 
 ## Limits
 
-| Item                | Limit                                                                                                                                                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Template file       | `.docx` only. `.doc` and PDF files are rejected with a message and the next step.                                                                                                                       |
-| Data file           | `.csv`, `.tsv`, `.txt`, `.xlsx` and `.xlsm`. First worksheet only. Legacy `.xls` is rejected.                                                                                                           |
-| Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.                                                                                                                    |
-| Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.                                                                                                            |
-| Template pack       | `template.docx`, `pack.json`, optional `sample.csv` and `README.md` only. 20,000 entries and 200 MB uncompressed. `pack.json` version 1.                                                                |
-| Template health     | Amber warnings for tracked changes, comments, content controls, Word MERGEFIELD fields, editing restrictions, macros and embedded objects. Warnings never block the merge.                              |
-| Data rules          | Optional JSON rule table per template, pack or `--rules` file. Up to 100 rules. Kinds: `required`, `date`, `number`, `unique`, `pattern`. Pattern up to 200 characters.                                 |
-| Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows.                                                                                                           |
-| Guided fill         | The review step lists up to 100 missing or empty cells. Entered values stay in the tab memory and are not saved. A pick list shows up to 50 saved values.                                               |
-| Mask values         | Display only, off by default and not saved. Hides cell text in the data preview, the result row values and the readable document text. File names, search, downloads and the merge use the real values. |
-| Placeholders        | `{{Name}}` plus `{{#if Field}}`, `{{#unless Field}}` and `{{#each Field}}` blocks. No nesting of blocks over the same paragraph range or table row. Native Word `MERGEFIELD` is not supported.          |
-| Missing column      | The placeholder stays as written. The report lists it as `UNRESOLVED_PLACEHOLDER`.                                                                                                                      |
-| Word comments       | Copied unchanged. Placeholders in comments are not replaced.                                                                                                                                            |
-| Output format       | `.docx` only. No PDF output.                                                                                                                                                                            |
-| Network             | None after the page loads. No accounts, analytics, cookies or third-party assets.                                                                                                                       |
-| Browser tests in CI | Chromium only. Chrome, Edge, Firefox and Safari are the intended targets.                                                                                                                               |
+| Item                | Limit                                                                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Template file       | `.docx` only. `.doc` and PDF files are rejected with a message and the next step.                                                                                                                                          |
+| Data file           | `.csv`, `.tsv`, `.txt`, `.xlsx` and `.xlsm`. First worksheet only. Legacy `.xls` is rejected.                                                                                                                              |
+| Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.                                                                                                                                       |
+| Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.                                                                                                                               |
+| Template pack       | `template.docx`, `pack.json`, optional `sample.csv` and `README.md` only. 20,000 entries and 200 MB uncompressed. `pack.json` version 1.                                                                                   |
+| Template health     | Amber warnings for tracked changes, comments, content controls, unsupported Word MERGEFIELD fields, editing restrictions, macros and embedded objects. Warnings never block the merge.                                     |
+| Data rules          | Optional JSON rule table per template, pack or `--rules` file. Up to 100 rules. Kinds: `required`, `date`, `number`, `unique`, `pattern`. Pattern up to 200 characters.                                                    |
+| Rows                | No hard cap. The performance test covers 500 rows x 60 kB under 6 s. Corpus holds 2,000 rows.                                                                                                                              |
+| Guided fill         | The review step lists up to 100 missing or empty cells. Entered values stay in the tab memory and are not saved. A pick list shows up to 50 saved values.                                                                  |
+| Mask values         | Display only, off by default and not saved. Hides cell text in the data preview, the result row values and the readable document text. File names, search, downloads and the merge use the real values.                    |
+| Placeholders        | `{{Name}}` plus native Word `MERGEFIELD` fields and `{{#if Field}}`, `{{#unless Field}}` and `{{#each Field}}` blocks. No nesting of blocks over the same paragraph range or table row. Fields must stay in one paragraph. |
+| Missing column      | The placeholder stays as written. The report lists it as `UNRESOLVED_PLACEHOLDER`.                                                                                                                                         |
+| Word comments       | Copied unchanged. Placeholders in comments are not replaced.                                                                                                                                                               |
+| Output format       | `.docx` only. No PDF output.                                                                                                                                                                                               |
+| Network             | None after the page loads. No accounts, analytics, cookies or third-party assets.                                                                                                                                          |
+| Browser tests in CI | Chromium only. Chrome, Edge, Firefox and Safari are the intended targets.                                                                                                                                                  |
 
 ## Word template constructs
 
-| Construct                                              | Status            | Checked by                                                                                |
-| ------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------- |
-| Body paragraphs and runs                               | Supported         | `plain-letter.docx` golden pair                                                           |
-| Tables                                                 | Supported         | `table.docx` golden pair                                                                  |
-| Text boxes                                             | Supported         | `text-box.docx` golden pair                                                               |
-| Headers and footers                                    | Supported         | `header-footer-case.docx` golden pair                                                     |
-| Placeholder split across runs                          | Supported         | `split-placeholder.docx` golden pair; `SPLIT_RUN_REPAIRED` issue                          |
-| Tracked changes                                        | Partial by design | `tracked-changes.docx` golden pair. Deleted text is unchanged.                            |
-| Right-to-left text                                     | Supported         | `rtl.docx` golden pair                                                                    |
-| Long document (40 pages)                               | Supported         | `long-40-pages.docx` golden pair                                                          |
-| Footnotes and endnotes                                 | Supported         | Unit tests. No dedicated golden fixture.                                                  |
-| Images, styles, numbering, themes, media               | Supported         | Copied unchanged. Package stays valid in the golden tests.                                |
-| Comments                                               | Not merged        | Copied unchanged; preflight gives `health-comments`.                                      |
-| Content controls                                       | Partial by design | Plain text is merged. Copied unchanged; preflight gives `health-controls`.                |
-| Editing restrictions                                   | Copied unchanged  | Preflight gives `health-protected`.                                                       |
-| Macros and active content                              | Not run           | Copied unchanged; preflight gives `health-macros`.                                        |
-| Embedded objects, charts and SmartArt                  | Copied unchanged  | Preflight gives `health-embedded`; placeholders inside are not replaced.                  |
-| Native Word `MERGEFIELD` fields                        | Not supported     | No support; preflight gives `health-fields`.                                              |
-| Conditional blocks and repeat rows                     | Supported         | `blocks.test.ts`, `blocks-merge.test.ts`; inline, paragraph and table row blocks, nesting |
-| Corrupt zip, `.doc` renamed to `.docx`, zero-byte file | Rejected          | `DOCX_INVALID`; fixture tests                                                             |
-| Zip bomb or very large package                         | Rejected          | `DOCX_TOO_LARGE`; `zip-bomb.docx` fixture                                                 |
+| Construct                                              | Status            | Checked by                                                                                                                   |
+| ------------------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Body paragraphs and runs                               | Supported         | `plain-letter.docx` golden pair                                                                                              |
+| Tables                                                 | Supported         | `table.docx` golden pair                                                                                                     |
+| Text boxes                                             | Supported         | `text-box.docx` golden pair                                                                                                  |
+| Headers and footers                                    | Supported         | `header-footer-case.docx` golden pair                                                                                        |
+| Placeholder split across runs                          | Supported         | `split-placeholder.docx` golden pair; `SPLIT_RUN_REPAIRED` issue                                                             |
+| Tracked changes                                        | Partial by design | `tracked-changes.docx` golden pair. Deleted text is unchanged.                                                               |
+| Right-to-left text                                     | Supported         | `rtl.docx` golden pair                                                                                                       |
+| Long document (40 pages)                               | Supported         | `long-40-pages.docx` golden pair                                                                                             |
+| Footnotes and endnotes                                 | Supported         | Unit tests. No dedicated golden fixture.                                                                                     |
+| Images, styles, numbering, themes, media               | Supported         | Copied unchanged. Package stays valid in the golden tests.                                                                   |
+| Comments                                               | Not merged        | Copied unchanged; preflight gives `health-comments`.                                                                         |
+| Content controls                                       | Partial by design | Plain text is merged. Copied unchanged; preflight gives `health-controls`.                                                   |
+| Editing restrictions                                   | Copied unchanged  | Preflight gives `health-protected`.                                                                                          |
+| Macros and active content                              | Not run           | Copied unchanged; preflight gives `health-macros`.                                                                           |
+| Embedded objects, charts and SmartArt                  | Copied unchanged  | Preflight gives `health-embedded`; placeholders inside are not replaced.                                                     |
+| Native Word `MERGEFIELD` fields                        | Supported         | Simple and complex fields in one paragraph. Switches are ignored. `fields.test.ts`; unsupported fields give `health-fields`. |
+| Conditional blocks and repeat rows                     | Supported         | `blocks.test.ts`, `blocks-merge.test.ts`; inline, paragraph and table row blocks, nesting                                    |
+| Corrupt zip, `.doc` renamed to `.docx`, zero-byte file | Rejected          | `DOCX_INVALID`; fixture tests                                                                                                |
+| Zip bomb or very large package                         | Rejected          | `DOCX_TOO_LARGE`; `zip-bomb.docx` fixture                                                                                    |
 
 ## Template health check
 
@@ -54,15 +54,15 @@ Before merge, the preflight inspects the template package and shows one amber wa
 feature below. Warnings never block the merge. They are written to `merge-report.json` under
 `preflight.warnings` and printed by the CLI. A clean template has no health rows.
 
-| Warning id         | Finding              | What the merge does                                                                                                                                     |
-| ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `health-tracked`   | Tracked changes      | Inserted text is merged. Deleted text stays as it is and is not merged. Accept or reject changes in Word first.                                         |
-| `health-comments`  | Comments             | Comments are copied unchanged. Placeholders in comments are not replaced.                                                                               |
-| `health-controls`  | Content controls     | Plain text inside a content control is merged. Data-bound, check-box, date or repeating controls are copied unchanged and can reset in Word.            |
-| `health-fields`    | Word MERGEFIELD      | Native Word merge fields are not filled. Replace them with `{{Name}}` placeholders or run the merge in Word.                                            |
-| `health-protected` | Editing restrictions | `w:documentProtection` and `w:writeProtection` settings stay in every output file. Remove the protection in Word first if you need to edit the results. |
-| `health-macros`    | Macros               | Macro parts and macro-enabled content types are not run, but they stay in each output file. Save a copy without macros in Word first.                   |
-| `health-embedded`  | Embedded objects     | Embedded files, charts, SmartArt, ActiveX, `altChunk` and linked objects are copied unchanged. Placeholders inside them are not replaced.               |
+| Warning id         | Finding                | What the merge does                                                                                                                                     |
+| ------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `health-tracked`   | Tracked changes        | Inserted text is merged. Deleted text stays as it is and is not merged. Accept or reject changes in Word first.                                         |
+| `health-comments`  | Comments               | Comments are copied unchanged. Placeholders in comments are not replaced.                                                                               |
+| `health-controls`  | Content controls       | Plain text inside a content control is merged. Data-bound, check-box, date or repeating controls are copied unchanged and can reset in Word.            |
+| `health-fields`    | Unsupported MERGEFIELD | The field spans paragraphs, holds another field, or has no readable name. Replace it with a `{{Name}}` placeholder or put the field in one paragraph.   |
+| `health-protected` | Editing restrictions   | `w:documentProtection` and `w:writeProtection` settings stay in every output file. Remove the protection in Word first if you need to edit the results. |
+| `health-macros`    | Macros                 | Macro parts and macro-enabled content types are not run, but they stay in each output file. Save a copy without macros in Word first.                   |
+| `health-embedded`  | Embedded objects       | Embedded files, charts, SmartArt, ActiveX, `altChunk` and linked objects are copied unchanged. Placeholders inside them are not replaced.               |
 
 The scan reads the package entries and the mergeable XML parts. It flags a finding once, in the
 order above. `src/lib/docx/health.test.ts` covers each finding, and `preflight.test.ts` checks

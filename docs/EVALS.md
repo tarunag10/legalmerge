@@ -53,8 +53,11 @@ inline, paragraph and table row blocks, nesting, the missing rule, trace entries
 kind, the date formats, number bounds, unique rows, patterns, rule validation and the check
 shape in the report. `src/lib/data/fill.test.ts` checks the guided fill helper: missing and
 empty cells, applied values on a row copy, pick lists and the display limit.
+`src/lib/docx/fields.test.ts` checks native Word `MERGEFIELD` support: simple and complex fields,
+field code parsing with quotes and switches, split field codes, result formatting, the missing
+rule, conditional blocks, source trace, inspection and unsupported cases.
 `src/lib/docx/health.test.ts` checks the template health scan for tracked changes, comments,
-content controls, MERGEFIELD fields, editing restrictions, macros and embedded objects.
+content controls, unsupported MERGEFIELD fields, editing restrictions, macros and embedded objects.
 `src/lib/merge/preflight.test.ts` checks that each finding becomes an amber preflight warning,
 never blocks the merge, and is kept in the report preflight.
 
@@ -384,7 +387,7 @@ both builds and compare the `sha256` values in the report or the golden manifest
 | Right-to-left text                                     | Supported         | Paragraph and run direction markup is kept. Covered by `rtl.docx`.                                                                                                                                                                                          |
 | Images, styles, numbering, themes, media               | Supported         | Copied unchanged. Only the mergeable text parts are rewritten.                                                                                                                                                                                              |
 | Comments                                               | Not merged        | `word/comments.xml` is copied unchanged, so placeholders in comments are not replaced.                                                                                                                                                                      |
-| Native Word `MERGEFIELD` fields                        | Not supported     | Use literal `{{Name}}` placeholders.                                                                                                                                                                                                                        |
+| Native Word `MERGEFIELD` fields                        | Supported         | Simple (`w:fldSimple`) and complex fields in one paragraph. Switches such as `\* MERGEFORMAT` are ignored. The result keeps the first result run format. Covered by `fields.test.ts`; unsupported fields give `health-fields`.                              |
 | Conditional blocks and repeat rows                     | Supported         | `{{#if Field}}`, `{{#unless Field}}` and `{{#each Field}}` with `{{.}}` and `{{@index}}`. Inline, paragraph, table row and nested blocks. No two blocks over the same paragraph range or table row. Covered by `blocks.test.ts` and `blocks-merge.test.ts`. |
 | Data rules (preflight and report)                      | Supported         | Optional JSON rule table per template, pack or `--rules` file. Kinds: `required`, `date`, `number`, `unique`, `pattern`. Level `warn` or `block`. Covered by `rules.test.ts`, `preflight.test.ts`, `pack.test.ts` and `run.test.ts`.                        |
 | Corrupt zip, `.doc` renamed to `.docx`, zero-byte file | Rejected          | Error code `DOCX_INVALID` with a plain message and next step.                                                                                                                                                                                               |
