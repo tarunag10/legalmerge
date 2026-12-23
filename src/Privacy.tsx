@@ -211,9 +211,8 @@ export default function Privacy({
                 </p>
                 <p>
                   Other people who use the same browser profile can open LegalMerge and see the
-                  saved templates and data files. On a shared device, turn on{' '}
-                  <strong>Session only</strong> in Settings or delete your saved files before you
-                  leave.
+                  saved templates and data files. Use a separate browser profile for confidential
+                  work. Session only leaves existing files visible to this profile.
                 </p>
               </section>
 
@@ -270,8 +269,8 @@ export default function Privacy({
                   <li>
                     <strong>New saves only.</strong> Turn on <strong>Session only</strong> in
                     Settings. New saves stay in this tab and are not written to the browser
-                    database. To remove files that are already saved, use{' '}
-                    <strong>Delete all data</strong>.
+                    database. Confirming Delete also removes a previously saved copy. Undo restores
+                    the original saved copy and keeps any session edits in this tab only.
                   </li>
                   <li>
                     <strong>Browser data.</strong> Clear the site data for this page in your browser

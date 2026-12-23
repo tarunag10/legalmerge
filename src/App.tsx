@@ -86,8 +86,8 @@ interface GeneratedDoc {
 type PendingDelete = { kind: 'template' | 'dataFile'; id: string; name: string };
 
 type DeletedRecord =
-  | { kind: 'template'; record: StoredTemplate; persisted: boolean }
-  | { kind: 'dataFile'; record: StoredDataFile; persisted: boolean };
+  | { kind: 'template'; record: StoredTemplate; persisted?: StoredTemplate }
+  | { kind: 'dataFile'; record: StoredDataFile; persisted?: StoredDataFile };
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -334,6 +334,10 @@ export default function App({
 }) {
   // State
   const [step, setStep] = useState(1);
+  // A session edit can have a different on-disk original. Undo restores each
+  // version to its own location. Weak keys do not retain deleted records.
+  const [savedTemplatesByRecord] = useState(() => new WeakMap<StoredTemplate, StoredTemplate>());
+  const [savedDataByRecord] = useState(() => new WeakMap<StoredDataFile, StoredDataFile>());
   const [templates, setTemplates] = useState<StoredTemplate[]>([]);
   const [dataFiles, setDataFiles] = useState<StoredDataFile[]>([]);
   const [templateId, setTemplateId] = useState<string | null>(null);
@@ -445,6 +449,8 @@ export default function App({
           listDataFiles(),
         ]);
         if (alive) {
+          for (const record of savedTemplates) savedTemplatesByRecord.set(record, record);
+          for (const record of savedDataFiles) savedDataByRecord.set(record, record);
           setTemplates(savedTemplates);
           setDataFiles(savedDataFiles);
           if (savedTemplates.length === 0 && savedDataFiles.length === 0) setIsFirstRun(true);
@@ -457,7 +463,7 @@ export default function App({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [savedTemplatesByRecord, savedDataByRecord]);
 
   // An old report can remain visible during debounce but cannot authorise generation.
   const revision = useMemo(
@@ -707,6 +713,7 @@ export default function App({
     if (!sessionOnly) {
       try {
         await putTemplate(newTemplate);
+        savedTemplatesByRecord.set(newTemplate, newTemplate);
       } catch (error) {
         setStorageError(toUserMessage(error));
         return;
@@ -796,6 +803,8 @@ export default function App({
       }
     }
 
+    const original = sessionOnly ? savedTemplatesByRecord.get(existing) : updated;
+    if (original) savedTemplatesByRecord.set(updated, original);
     setTemplates(templates.map((t) => (t.id === editingTemplateId ? updated : t)));
     closeEditDialog();
   };
@@ -820,7 +829,8 @@ export default function App({
     if (target.kind === 'template') {
       const record = templates.find((t) => t.id === target.id);
       if (!record) return;
-      if (!sessionOnly) {
+      const persisted = savedTemplatesByRecord.get(record);
+      if (persisted) {
         try {
           await deleteTemplate(record.id);
         } catch (error) {
@@ -830,11 +840,12 @@ export default function App({
       }
       setTemplates((prev) => prev.filter((t) => t.id !== record.id));
       if (templateId === record.id) setTemplateId(null);
-      undos?.hold({ kind: 'template', record, persisted: !sessionOnly });
+      undos?.hold({ kind: 'template', record, persisted });
     } else {
       const record = dataFiles.find((f) => f.id === target.id);
       if (!record) return;
-      if (!sessionOnly) {
+      const persisted = savedDataByRecord.get(record);
+      if (persisted) {
         try {
           await deleteDataFile(record.id);
         } catch (error) {
@@ -844,7 +855,7 @@ export default function App({
       }
       setDataFiles((prev) => prev.filter((f) => f.id !== record.id));
       if (dataFileId === record.id) setDataFileId(null);
-      undos?.hold({ kind: 'dataFile', record, persisted: !sessionOnly });
+      undos?.hold({ kind: 'dataFile', record, persisted });
     }
 
     setUndoToast(`Deleted "${target.name}".`);
@@ -858,8 +869,8 @@ export default function App({
 
     if (held.persisted) {
       try {
-        if (held.kind === 'template') await putTemplate(held.record);
-        else await putDataFile(held.record);
+        if (held.kind === 'template') await putTemplate(held.persisted);
+        else await putDataFile(held.persisted);
       } catch (error) {
         setStorageError(toUserMessage(error));
         return;
@@ -901,6 +912,7 @@ export default function App({
     undos?.clear();
     setUndoToast(null);
     setPreview(null);
+    setCheckedRevision(null);
     setFillState(null);
     setTemplates([]);
     setDataFiles([]);
@@ -974,6 +986,7 @@ export default function App({
     if (!sessionOnly) {
       try {
         await putTemplate(newTemplate);
+        savedTemplatesByRecord.set(newTemplate, newTemplate);
       } catch (error) {
         setPackPreviewError(toUserMessage(error));
         return;
@@ -1045,6 +1058,7 @@ export default function App({
     if (!sessionOnly) {
       try {
         await putDataFile(newDataFile);
+        savedDataByRecord.set(newDataFile, newDataFile);
       } catch (error) {
         // Keep the parsed rows on screen, so the user can try again or export them.
         setStorageError(toUserMessage(error));
@@ -1091,7 +1105,9 @@ export default function App({
       if (!sessionOnly) {
         try {
           await putTemplate(template);
+          savedTemplatesByRecord.set(template, template);
           await putDataFile(dataFile);
+          savedDataByRecord.set(dataFile, dataFile);
         } catch (error) {
           setStorageError(toUserMessage(error));
           return;
@@ -2665,6 +2681,7 @@ export default function App({
                     onClick={() => {
                       setStep(1);
                       setPreview(null);
+                      setCheckedRevision(null);
                       setTemplateId(null);
                       setDataFileId(null);
                       setDocs([]);
@@ -3097,7 +3114,8 @@ export default function App({
             <div>
               <p className="check-title">Session only</p>
               <p className="check-detail" style={{ marginTop: 2 }}>
-                Keep new saves in this tab. A reload clears them.
+                New saves and edits stay in this tab until reload. Saved files remain visible.
+                Delete and Undo also apply to their saved copies.
               </p>
             </div>
             <button
