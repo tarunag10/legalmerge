@@ -19,20 +19,3 @@ jobs:
         with:
           node-version: 20
       - run: npm audit --include=dev --audit-level=high
-
-  review-toolchain-upgrade:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Prepare candidate public dependency diff without running install scripts
-        run: |
-          npm install --save-dev --save-exact --package-lock-only --ignore-scripts vitest@4.1.12 @vitest/coverage-v8@4.1.12 esbuild@0.28.2
-          git diff -- package.json package-lock.json
-          git hash-object package-lock.json
-          npm audit --include=dev
