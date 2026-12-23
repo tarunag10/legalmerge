@@ -1,5 +1,11 @@
 # LegalMerge: deep analysis and production readiness plan
 
+## Start here for the next implementation task
+
+Read the [step-by-step workbook](docs/build/README.md). Run `node docs/build/task.mjs B01` from the repository root. It prints one assignment and its expected examples. Follow its dependency order instead of the historical rankings below.
+
+The workbook groups 28 tasks, 76 core case specifications and 40 proposed pack checks. See the [contracts](docs/build/CONTRACTS.md), [drafting exercises](docs/build/PACKS.md), [task catalogue](docs/build/TASKS.json) and [case catalogue](docs/build/CASES.json). The product changes remain planned until independently implemented and tested.
+
 **23 December 2026 update.** Start with the [current audit and delivery sequence](docs/AUDIT-2026-12.md).
 It supersedes older status claims where they differ. Retain the earlier design rationale below.
 
