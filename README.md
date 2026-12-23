@@ -38,6 +38,16 @@ performance test, build, bundle budget check, CLI fixture eval, and Playwright t
 axe) on every push and pull request (`.github/workflows/ci.yml`). Playwright needs Chromium once:
 `npx playwright install chromium`.
 
+## Before using a legal precedent
+
+Review the [December audit and implementation sequence](docs/AUDIT-2026-12.md).
+Try the sample project first. Use an isolated browser profile. Check every recipient,
+filename, amount, conditional paragraph and header in Word before release. Word field
+format switches are ignored. Supply final display strings and compare the generated document
+with the approved precedent. A data-rule pass and matching hashes do not approve a document.
+Session mode keeps new work temporary but leaves earlier files visible. Delete and Undo also
+affect saved originals. Downloads are outside browser storage.
+
 ## Fixtures and evals
 
 `fixtures/` holds a fixed corpus of Word templates (valid and invalid) and data files.

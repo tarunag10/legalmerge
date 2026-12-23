@@ -7,6 +7,13 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Pin Vitest and V8 coverage to 4.1.12 and esbuild to 0.28.2. Audit development dependencies on pull requests.
+- Honour disconnected columns and case-insensitive overrides in documents and names.
+- Use current preflight for keyboard generation and retain both mapped repeat sources in reports.
+- Apply confirmed deletion and undo to the correct stored version across session changes.
+
 ### Changed
 
 - Visual and layout refresh across every page. The background is quieter, corners and shadows are

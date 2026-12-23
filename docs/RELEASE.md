@@ -35,7 +35,7 @@ come from `public/` and `dist/`.
 
 1. Start from a clean `main`. Pull the latest changes.
 2. Run `npm ci`.
-3. Run the full gate from [docs/EVALS.md](EVALS.md) and `npm audit --omit=dev --audit-level=high`.
+3. Run the full gate from [docs/EVALS.md](EVALS.md) and both `npm audit --omit=dev --audit-level=high` and `npm audit --include=dev --audit-level=high`. Review the dependency workflow for the release commit.
 4. Check that the fixture corpus and golden files did not change by accident:
    `npm run fixtures:build && git diff --exit-code -- fixtures`. If a merge rule changed on
    purpose, run `npm run golden:update`, review the diff, and commit it.

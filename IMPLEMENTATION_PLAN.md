@@ -1,5 +1,8 @@
 # LegalMerge: deep analysis and production readiness plan
 
+**23 December 2026 update.** Start with the [current audit and delivery sequence](docs/AUDIT-2026-12.md).
+It supersedes older status claims where they differ. Retain the earlier design rationale below.
+
 Status: analysis baseline, 2026-12-08; open-source review added 2026-12-15
 Scope: `tarunag10/legalmerge`, branch `main`, commit `f6a1f44`
 Author note: every claim about current behavior below was read from the source or reproduced with a script. Commands and results are in section 2.5.

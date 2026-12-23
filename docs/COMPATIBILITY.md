@@ -207,3 +207,15 @@ files in a word processor. Record the manual check for each release in the table
 
 Update a row only after you open the merged files in that app. Put the release version in the
 last column, for example `0.1.0`.
+
+### Mapping and saved files
+
+Choosing **No column** suppresses fallback to a same-named value, including case variants.
+An explicit manual fill supplies only that field. If another placeholder explicitly uses the
+original column it can still show the original value. This control is not redaction.
+Inspect all generated parts and filenames. Source-column rules do not certify every rendered
+field. Previously generated files are unchanged. Regenerate and compare affected batches.
+
+New saves and edits in session mode last until reload. Confirmed deletion applies to a saved
+original even if the switch was changed. Undo restores the original on disk and the tab
+version on screen. Use one tab for changes to a given record.
