@@ -216,3 +216,24 @@ test('reload persistence: saved template and data survive a reload', async ({ pa
   await expect(page.getByRole('heading', { name: 'Your documents', level: 1 })).toBeVisible();
   await expect(page.getByText('1 document ready · no issues found')).toBeVisible();
 });
+
+test('keyboard generation respects a disconnected column and the current filename', async ({ page }) => {
+  await page.goto('/');
+  await uploadTemplate(page, 'templates/plain-letter.docx');
+  await uploadData(page, 'data/clients.csv');
+  await page.locator('#file-pattern').fill('{{ClientName}}');
+  await page.getByLabel('Column for ClientName', { exact: true }).selectOption('');
+  await expect(page.getByRole('button', { name: /Merge anyway/ })).toBeEnabled();
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('heading', { name: 'Your documents', level: 1 })).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download all (.zip)' }).click(),
+  ]);
+  const zip = await JSZip.loadAsync(readFileSync(await download.path()));
+  expect(Object.keys(zip.files)).toHaveLength(4);
+  const doc = await JSZip.loadAsync(await zip.file('Document_1.docx')!.async('uint8array'));
+  const xml = await doc.file('word/document.xml')!.async('string');
+  expect(xml).toContain('{{ClientName}}');
+  expect(xml).not.toContain('Priya Shah');
+});

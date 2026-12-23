@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import JSZip from 'jszip';
 import { Dialog } from './components/Dialog';
 import { toUserMessage } from './lib/errors';
@@ -15,9 +15,10 @@ import {
   type PreflightReport,
 } from './lib/merge/preflight';
 import { parseDataFile } from './lib/data/file';
-import { rowsForMapping, resolveMapping, type MappingOverrides } from './lib/data/mapping';
+import { resolveMapping, type MappingOverrides } from './lib/data/mapping';
 import {
   applyFillValues,
+  prepareMergeRows,
   countFillValues,
   fillOptions,
   findFillItems,
@@ -35,7 +36,6 @@ import {
   listTemplates,
   putDataFile,
   putTemplate,
-  readDataFile,
   type StoredDataFile,
   type StoredTemplate,
 } from './lib/storage/repositories';
@@ -86,8 +86,8 @@ interface GeneratedDoc {
 type PendingDelete = { kind: 'template' | 'dataFile'; id: string; name: string };
 
 type DeletedRecord =
-  | { kind: 'template'; record: StoredTemplate; persisted: boolean }
-  | { kind: 'dataFile'; record: StoredDataFile; persisted: boolean };
+  | { kind: 'template'; record: StoredTemplate; persisted?: StoredTemplate }
+  | { kind: 'dataFile'; record: StoredDataFile; persisted?: StoredDataFile };
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -334,6 +334,10 @@ export default function App({
 }) {
   // State
   const [step, setStep] = useState(1);
+  // A session edit can have a different on-disk original. Undo restores each
+  // version to its own location. Weak keys do not retain deleted records.
+  const [savedTemplatesByRecord] = useState(() => new WeakMap<StoredTemplate, StoredTemplate>());
+  const [savedDataByRecord] = useState(() => new WeakMap<StoredDataFile, StoredDataFile>());
   const [templates, setTemplates] = useState<StoredTemplate[]>([]);
   const [dataFiles, setDataFiles] = useState<StoredDataFile[]>([]);
   const [templateId, setTemplateId] = useState<string | null>(null);
@@ -352,6 +356,8 @@ export default function App({
   const [storageError, setStorageError] = useState<string | null>(null);
   const [mergeProgress, setMergeProgress] = useState<{ done: number; total: number } | null>(null);
   const [mergeReport, setMergeReport] = useState<MergeReport | null>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
+
   const cancelMergeRef = useRef<(() => void) | null>(null);
   const [detectedPlaceholders, setDetectedPlaceholders] = useState<string[]>([]);
   const [isDetecting, setIsDetecting] = useState(false);
@@ -384,6 +390,7 @@ export default function App({
   } | null>(null);
   const [preview, setPreview] = useState<{
     id: string;
+    templateBytes: Uint8Array;
     columns: string[];
     rows: Record<string, string>[];
   } | null>(null);
@@ -443,6 +450,8 @@ export default function App({
           listDataFiles(),
         ]);
         if (alive) {
+          for (const record of savedTemplates) savedTemplatesByRecord.set(record, record);
+          for (const record of savedDataFiles) savedDataByRecord.set(record, record);
           setTemplates(savedTemplates);
           setDataFiles(savedDataFiles);
           if (savedTemplates.length === 0 && savedDataFiles.length === 0) setIsFirstRun(true);
@@ -455,7 +464,15 @@ export default function App({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [savedTemplatesByRecord, savedDataByRecord]);
+
+  // An old report can remain visible during debounce but cannot authorise generation.
+  const revision = useMemo(
+    () => ({ step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState }),
+    [step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState],
+  );
+  const [checkedRevision, setCheckedRevision] = useState<typeof revision | null>(null);
+  const checking = checkedRevision !== revision;
 
   // Preflight check for step 3. It reads the template and the rows again, so the
   // report always matches what the merge will do.
@@ -473,9 +490,8 @@ export default function App({
       void (async () => {
         try {
           const bytes = new Uint8Array(await template.bytes.arrayBuffer());
-          const rows =
-            (await readDataFile(dataFile.id)) ??
-            (JSON.parse(await dataFile.rows.text()) as Record<string, string>[]);
+          const rows = JSON.parse(await dataFile.rows.text()) as Record<string, string>[];
+          if (!Array.isArray(rows)) throw new Error('The saved rows are damaged.');
           const inspection = await inspectTemplate(bytes);
           const mapping = resolveMapping(
             inspection.placeholders,
@@ -484,7 +500,11 @@ export default function App({
           );
           const fillValues =
             fillState && fillState.dataFileId === dataFileId ? fillState.values : {};
-          const filledRows = applyFillValues(rows, mapping, fillValues);
+          const filledRows = applyFillValues(
+            rows,
+            mapping.filter((entry) => entry.column !== null),
+            fillValues,
+          );
           const report = buildPreflightReport({
             parts: inspection.parts,
             placeholders: inspection.placeholders,
@@ -492,13 +512,16 @@ export default function App({
             health: inspection.health,
             columns: dataFile.columns,
             rows: filledRows,
+            mergeRows: prepareMergeRows(rows, mapping, fillValues),
+            mergeFields: inspection.mergeFields,
             fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
             mapping: mappingOverrides,
             ...(template.rules && template.rules.length > 0 ? { rules: template.rules } : {}),
           });
           if (alive) {
             setPreflight(report);
-            setPreview({ id: dataFile.id, columns: dataFile.columns, rows });
+            setCheckedRevision(revision);
+            setPreview({ id: dataFile.id, templateBytes: bytes, columns: dataFile.columns, rows });
             setReviewedPair(`${dataFile.id}:${template.id}`);
           }
         } catch (error) {
@@ -509,24 +532,16 @@ export default function App({
 
     return () => {
       alive = false;
+      cancelMergeRef.current?.();
       clearTimeout(timer);
     };
-  }, [
-    step,
-    templateId,
-    dataFileId,
-    templates,
-    dataFiles,
-    fileNamePattern,
-    mappingOverrides,
-    fillState,
-  ]);
+  }, [step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState, revision]);
 
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // A dialog is open, so the page shortcuts stay out of the way.
-      if (pendingDelete || settingsOpen || editingTemplateId || packPreview || packExportTemplate)
+      if (isGenerating || pendingDelete || settingsOpen || editingTemplateId || packPreview || packExportTemplate)
         return;
       if (e.ctrlKey || e.metaKey) {
         switch (e.key) {
@@ -553,7 +568,7 @@ export default function App({
           case 'Enter':
             e.preventDefault();
             if (templateId && dataFileId && step === 3) {
-              handleGenerate();
+              generateButton.current?.click();
             }
             break;
         }
@@ -567,6 +582,7 @@ export default function App({
     step,
     onNavigate,
     onCycleTheme,
+    isGenerating,
     pendingDelete,
     settingsOpen,
     editingTemplateId,
@@ -700,6 +716,7 @@ export default function App({
     if (!sessionOnly) {
       try {
         await putTemplate(newTemplate);
+        savedTemplatesByRecord.set(newTemplate, newTemplate);
       } catch (error) {
         setStorageError(toUserMessage(error));
         return;
@@ -789,6 +806,8 @@ export default function App({
       }
     }
 
+    const original = sessionOnly ? savedTemplatesByRecord.get(existing) : updated;
+    if (original) savedTemplatesByRecord.set(updated, original);
     setTemplates(templates.map((t) => (t.id === editingTemplateId ? updated : t)));
     closeEditDialog();
   };
@@ -813,7 +832,8 @@ export default function App({
     if (target.kind === 'template') {
       const record = templates.find((t) => t.id === target.id);
       if (!record) return;
-      if (!sessionOnly) {
+      const persisted = savedTemplatesByRecord.get(record);
+      if (persisted) {
         try {
           await deleteTemplate(record.id);
         } catch (error) {
@@ -823,11 +843,12 @@ export default function App({
       }
       setTemplates((prev) => prev.filter((t) => t.id !== record.id));
       if (templateId === record.id) setTemplateId(null);
-      undos?.hold({ kind: 'template', record, persisted: !sessionOnly });
+      undos?.hold({ kind: 'template', record, persisted });
     } else {
       const record = dataFiles.find((f) => f.id === target.id);
       if (!record) return;
-      if (!sessionOnly) {
+      const persisted = savedDataByRecord.get(record);
+      if (persisted) {
         try {
           await deleteDataFile(record.id);
         } catch (error) {
@@ -837,7 +858,7 @@ export default function App({
       }
       setDataFiles((prev) => prev.filter((f) => f.id !== record.id));
       if (dataFileId === record.id) setDataFileId(null);
-      undos?.hold({ kind: 'dataFile', record, persisted: !sessionOnly });
+      undos?.hold({ kind: 'dataFile', record, persisted });
     }
 
     setUndoToast(`Deleted "${target.name}".`);
@@ -850,15 +871,29 @@ export default function App({
     setStorageError(null);
 
     if (held.persisted) {
+      const warnWhileRestoring = (event: BeforeUnloadEvent) => {
+        event.preventDefault();
+        event.returnValue = true;
+      };
+      setAnnouncement('Restoring the saved copy. Wait before reloading.');
+      window.addEventListener('beforeunload', warnWhileRestoring);
       try {
-        if (held.kind === 'template') await putTemplate(held.record);
-        else await putDataFile(held.record);
+        if (held.kind === 'template') await putTemplate(held.persisted);
+        else await putDataFile(held.persisted);
       } catch (error) {
         setStorageError(toUserMessage(error));
+        setAnnouncement('Restore failed.');
+        if (!undos.pending) {
+          undos.hold(held);
+          setUndoToast('Restore failed. Try again.');
+        }
         return;
+      } finally {
+        window.removeEventListener('beforeunload', warnWhileRestoring);
       }
     }
 
+    setAnnouncement('Restored.');
     if (held.kind === 'template') {
       const record = held.record;
       setTemplates((prev) =>
@@ -891,8 +926,12 @@ export default function App({
       return;
     }
 
+    cancelMergeRef.current?.();
     undos?.clear();
     setUndoToast(null);
+    setPreview(null);
+    setCheckedRevision(null);
+    setFillState(null);
     setTemplates([]);
     setDataFiles([]);
     setTemplateId(null);
@@ -965,6 +1004,7 @@ export default function App({
     if (!sessionOnly) {
       try {
         await putTemplate(newTemplate);
+        savedTemplatesByRecord.set(newTemplate, newTemplate);
       } catch (error) {
         setPackPreviewError(toUserMessage(error));
         return;
@@ -1036,6 +1076,7 @@ export default function App({
     if (!sessionOnly) {
       try {
         await putDataFile(newDataFile);
+        savedDataByRecord.set(newDataFile, newDataFile);
       } catch (error) {
         // Keep the parsed rows on screen, so the user can try again or export them.
         setStorageError(toUserMessage(error));
@@ -1082,7 +1123,9 @@ export default function App({
       if (!sessionOnly) {
         try {
           await putTemplate(template);
+          savedTemplatesByRecord.set(template, template);
           await putDataFile(dataFile);
+          savedDataByRecord.set(dataFile, dataFile);
         } catch (error) {
           setStorageError(toUserMessage(error));
           return;
@@ -1119,36 +1162,22 @@ export default function App({
   };
 
   const handleGenerate = async () => {
+    if (checking || !preflight?.canMerge || isGenerating || cancelMergeRef.current) return;
     const template = templates.find((t) => t.id === templateId);
     const dataFile = dataFiles.find((f) => f.id === dataFileId);
     if (!template || !dataFile) return;
 
-    let templateBytes: Uint8Array;
-    try {
-      templateBytes = new Uint8Array(await template.bytes.arrayBuffer());
-    } catch {
-      setMergeError('The saved template could not be read. Upload it again.');
-      return;
-    }
-
-    let rows: Record<string, string>[];
-    try {
-      // A session-only file is not in the database, so use the copy in memory.
-      rows =
-        (await readDataFile(dataFile.id)) ??
-        (JSON.parse(await dataFile.rows.text()) as Record<string, string>[]);
-    } catch (error) {
-      setStorageError(toUserMessage(error));
-      return;
-    }
+    // Use the exact row snapshot that passed preflight, including for session-only files.
+    if (!preview || preview.id !== dataFile.id) return;
+    const rows = preview.rows;
     if (rows.length === 0) {
       setMergeError('The saved data file has no rows. Upload it again.');
       return;
     }
 
     const fillValues = fillState && fillState.dataFileId === dataFileId ? fillState.values : {};
-    const mapping = preflight?.mapping ?? [];
-    const filledRows = applyFillValues(rows, mapping, fillValues);
+    const mapping = preflight.mapping;
+    const filledRows = prepareMergeRows(rows, mapping, fillValues);
 
     logEvent('merge:started', { rows: filledRows.length });
     setMergeError(null);
@@ -1157,15 +1186,13 @@ export default function App({
     setIsGenerating(true);
 
     const run = startMerge(
-      templateBytes,
-      rowsForMapping(filledRows, mapping),
+      preview.templateBytes,
+      filledRows,
       {
         missing: 'keep',
         fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
         columnMap: Object.fromEntries(
-          mapping
-            .filter((entry) => entry.column)
-            .map((entry) => [entry.placeholder, entry.column as string]),
+          mapping.map((entry) => [entry.placeholder, entry.column]),
         ),
       },
       {
@@ -1178,10 +1205,16 @@ export default function App({
       },
       preflight ? toReportPreflight(preflight) : undefined,
     );
-    cancelMergeRef.current = run.cancel;
+    let cancelled = false;
+    cancelMergeRef.current = () => {
+      if (cancelled) return;
+      cancelled = true;
+      run.cancel();
+    };
 
     try {
       const result = await run.promise;
+      if (cancelled) throw new MergeCancelled();
       logEvent('merge:finished', {
         documents: result.outputs.length,
         issues: result.report.summary.documentsWithIssues,
@@ -1212,7 +1245,7 @@ export default function App({
         logEvent('merge:cancelled');
         setMergeError('The merge was cancelled. No files were made.');
       } else {
-        logEvent('merge:failed', { message: toUserMessage(error).slice(0, 80) });
+        logEvent('merge:failed');
         setMergeError(toUserMessage(error));
       }
     } finally {
@@ -1288,7 +1321,7 @@ export default function App({
     ...(selectedData?.columns ?? []).slice(0, 4).map((column) => `{{${column}}}`),
   ];
   const canOpenStep = (n: number) =>
-    n < step || (n === 2 && !!templateId) || (n === 3 && !!templateId && !!dataFileId);
+    !isGenerating && (n < step || (n === 2 && !!templateId) || (n === 3 && !!templateId && !!dataFileId));
   const reviewed = !!templateId && !!dataFileId && reviewedPair === `${dataFileId}:${templateId}`;
   const checklist = firstRunChecklist({
     hasTemplate: !!selectedTemplate,
@@ -1362,6 +1395,7 @@ export default function App({
             <button
               type="button"
               className="icon-btn"
+              disabled={isGenerating}
               onClick={openSettings}
               title="Settings"
               aria-label="Settings"
@@ -1438,7 +1472,7 @@ export default function App({
             {sessionOnly && (
               <div className="notice notice-warn" style={{ marginBottom: 18 }}>
                 <Icon name="clock" size={15} />
-                <p>Session only is on. Saved files stay in this tab and are gone after a reload.</p>
+                <p>Session only is on. New saves and edits disappear on reload. Previously saved files remain until deleted.</p>
               </div>
             )}
 
@@ -1660,7 +1694,13 @@ export default function App({
                               type="button"
                               className="row-pick"
                               aria-pressed={templateId === t.id}
-                              onClick={() => setTemplateId(t.id)}
+                              onClick={() => {
+                                if (templateId !== t.id) {
+                                  setMappingOverrides({});
+                                  setFillState(null);
+                                }
+                                setTemplateId(t.id);
+                              }}
                             >
                               <span className="check-dot">
                                 <Icon name="check" size={11} />
@@ -1899,7 +1939,13 @@ export default function App({
                               type="button"
                               className="row-pick"
                               aria-pressed={dataFileId === f.id}
-                              onClick={() => setDataFileId(f.id)}
+                              onClick={() => {
+                                if (dataFileId !== f.id) {
+                                  setMappingOverrides({});
+                                  setFillState(null);
+                                }
+                                setDataFileId(f.id);
+                              }}
                             >
                               <span className="check-dot">
                                 <Icon name="check" size={11} />
@@ -2415,8 +2461,9 @@ export default function App({
                     <button
                       type="button"
                       className="btn btn-primary btn-lg btn-block"
+                      ref={generateButton}
                       onClick={handleGenerate}
-                      disabled={!preflight || preflight.status === 'block'}
+                      disabled={checking || !preflight?.canMerge}
                       title={blocking ? `${blocking.title}. ${blocking.detail}` : undefined}
                     >
                       <Icon name="spark" size={16} />
@@ -2650,6 +2697,8 @@ export default function App({
                     className="btn btn-secondary"
                     onClick={() => {
                       setStep(1);
+                      setPreview(null);
+                      setCheckedRevision(null);
                       setTemplateId(null);
                       setDataFileId(null);
                       setDocs([]);
@@ -3082,7 +3131,8 @@ export default function App({
             <div>
               <p className="check-title">Session only</p>
               <p className="check-detail" style={{ marginTop: 2 }}>
-                Keep new saves in this tab. A reload clears them.
+                New saves and edits stay in this tab until reload. Saved files remain visible.
+                Delete and Undo also apply to their saved copies.
               </p>
             </div>
             <button

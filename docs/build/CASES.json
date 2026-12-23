@@ -1,0 +1,458 @@
+[
+  {
+    "id": "W01",
+    "given": "Simple Completion 2028-02-29 with date picture d MMMM yyyy",
+    "expect": "29 February 2028",
+    "critical": true
+  },
+  {
+    "id": "W02",
+    "given": "Complex Completion split across runs, 2027-02-29",
+    "expect": "DATE_INVALID",
+    "critical": true
+  },
+  {
+    "id": "W03",
+    "given": "Completion 03/04/27 with no locale",
+    "expect": "DATE_AMBIGUOUS",
+    "critical": true
+  },
+  {
+    "id": "W04",
+    "given": "Price 001250.50 with £#,##0.00",
+    "expect": "£1,250.50",
+    "critical": true
+  },
+  {
+    "id": "W05",
+    "given": "Price 9007199254740993.05 with #,##0.00",
+    "expect": "9,007,199,254,740,993.05",
+    "critical": true
+  },
+  {
+    "id": "W06",
+    "given": "Price 1.005 with two decimals and no rounding authority",
+    "expect": "SCALE_EXCESS",
+    "critical": true
+  },
+  {
+    "id": "W07",
+    "given": "Optional Note empty with prefix ( and suffix )",
+    "expect": "Empty result, no parentheses",
+    "critical": true
+  },
+  {
+    "id": "W08",
+    "given": "Note A & B with prefix ( and suffix )",
+    "expect": "(A & B) in visible text, XML escaped once",
+    "critical": true
+  },
+  {
+    "id": "W09",
+    "given": "Same date 2028-02-29 in body d MMMM yyyy and header dd/MM/yyyy",
+    "expect": "29 February 2028 and 29/02/2028 respectively",
+    "critical": true
+  },
+  {
+    "id": "W10",
+    "given": "Nested unsupported instruction with cached result Old",
+    "expect": "FIELD_UNSUPPORTED, no controlled output",
+    "critical": true
+  },
+  {
+    "id": "W11",
+    "given": "Repeat Sellers A and B and Buyers C and D, each using dot",
+    "expect": "Two item sources in order and four visible parties",
+    "critical": true
+  },
+  {
+    "id": "D01",
+    "given": "Client Name and client_name both match ClientName",
+    "expect": "COLUMN_AMBIGUOUS until explicit coordinate",
+    "critical": true
+  },
+  {
+    "id": "D02",
+    "given": "Client disconnected, client contains Ada, Seller explicitly reads client",
+    "expect": "Client unresolved and Seller Ada",
+    "critical": true
+  },
+  {
+    "id": "D03",
+    "given": "Same as D02 with manual Client Bob",
+    "expect": "Client Bob and Seller Ada, original unchanged",
+    "critical": true
+  },
+  {
+    "id": "D04",
+    "given": "Worksheet A and B with same columns, no selected sheet",
+    "expect": "SHEET_REQUIRED",
+    "critical": true
+  },
+  {
+    "id": "D05",
+    "given": "Formula without cached value plus reference 00017",
+    "expect": "FORMULA_UNVERIFIED, preserve 00017",
+    "critical": true
+  },
+  {
+    "id": "D06",
+    "given": "Two Alex Lake rows with IDs r1 and r2, select r2",
+    "expect": "One output for r2 and zero r1 identifiers",
+    "critical": true
+  },
+  {
+    "id": "D07",
+    "given": "Filter hides r2 after explicit selection",
+    "expect": "Selection unchanged, hidden count one",
+    "critical": true
+  },
+  {
+    "id": "D08",
+    "given": "Selection empty",
+    "expect": "SELECTION_EMPTY",
+    "critical": true
+  },
+  {
+    "id": "D09",
+    "given": "Groups North and South with rows r1 r2 r3, North r1 r3",
+    "expect": "Two archives, exact disjoint membership",
+    "critical": true
+  },
+  {
+    "id": "D10",
+    "given": "Required recipient address missing despite populated company column",
+    "expect": "RECIPIENT_INCOMPLETE",
+    "critical": true
+  },
+  {
+    "id": "D11",
+    "given": "Quoted pasted tab inside one field plus blank record",
+    "expect": "One intact field, no extra recipient",
+    "critical": true
+  },
+  {
+    "id": "D12",
+    "given": "Preset saved for old header order reopened after reorder",
+    "expect": "PRESET_STALE, require new confirmation",
+    "critical": true
+  },
+  {
+    "id": "Z01",
+    "given": "Injected entry cap 3 and exactly 3 ordinary entries",
+    "expect": "Budget passes",
+    "critical": true
+  },
+  {
+    "id": "Z02",
+    "given": "Injected byte cap 64 and actual expanded total 65",
+    "expect": "LIMIT_BYTES, no output",
+    "critical": true
+  },
+  {
+    "id": "Z03",
+    "given": "Parent and child individually under cap, combined over",
+    "expect": "LIMIT_BYTES, no output",
+    "critical": true
+  },
+  {
+    "id": "Z04",
+    "given": "Two canonical package paths coincide",
+    "expect": "ENTRY_DUPLICATE",
+    "critical": true
+  },
+  {
+    "id": "Z05",
+    "given": "Atomic run interrupted after row 2 of 3",
+    "expect": "No final directory",
+    "critical": true
+  },
+  {
+    "id": "Z06",
+    "given": "Two simultaneous atomic jobs to same destination",
+    "expect": "One success and one conflict, no replacement",
+    "critical": true
+  },
+  {
+    "id": "Z07",
+    "given": "Atomic strict unresolved field",
+    "expect": "Nonzero exit and no final files",
+    "critical": true
+  },
+  {
+    "id": "Z08",
+    "given": "Legacy strict unresolved field without atomic flag",
+    "expect": "Exit 1 and legacy files retained",
+    "critical": true
+  },
+  {
+    "id": "Z09",
+    "given": "Original independently trusted JSON with exact matching ZIP",
+    "expect": "Integrity success only",
+    "critical": true
+  },
+  {
+    "id": "Z10",
+    "given": "Change one output byte at same length",
+    "expect": "HASH_MISMATCH",
+    "critical": true
+  },
+  {
+    "id": "Z11",
+    "given": "Different embedded report and valid external report",
+    "expect": "Governed hold, ordinary v1 semantics unchanged",
+    "critical": true
+  },
+  {
+    "id": "S01",
+    "given": "Private entry with persisted A and legacy B",
+    "expect": "No device reads, migration or listing",
+    "critical": true
+  },
+  {
+    "id": "S02",
+    "given": "Private C saved then reload",
+    "expect": "C absent, A and B unchanged",
+    "critical": true
+  },
+  {
+    "id": "S03",
+    "given": "Edit saved A in Session only, delete and undo",
+    "expect": "Temporary edit in tab, original after successful restore and reload",
+    "critical": true
+  },
+  {
+    "id": "S04",
+    "given": "Switch workspace before import finishes",
+    "expect": "Stale response ignored",
+    "critical": true
+  },
+  {
+    "id": "S05",
+    "given": "v2 upgrade with unassigned records",
+    "expect": "Read-only original list until assignment",
+    "critical": true
+  },
+  {
+    "id": "S06",
+    "given": "Two tabs save from revision 4",
+    "expect": "One revision 5, other STALE_REVISION",
+    "critical": true
+  },
+  {
+    "id": "S07",
+    "given": "Backup with altered child digest",
+    "expect": "RESTORE_INVALID, no partial writes",
+    "critical": true
+  },
+  {
+    "id": "S08",
+    "given": "Restore valid backup into new matter",
+    "expect": "New ID, old decisions cannot grant approval",
+    "critical": true
+  },
+  {
+    "id": "S09",
+    "given": "Closed matter edited",
+    "expect": "MATTER_CLOSED",
+    "critical": true
+  },
+  {
+    "id": "S10",
+    "given": "Keyboard cancel at 200 percent zoom",
+    "expect": "Focus returns to trigger, no lost selection",
+    "critical": true
+  },
+  {
+    "id": "S11",
+    "given": "Support text contains fictional name, path, URL and matter ID",
+    "expect": "None in exported diagnostics",
+    "critical": true
+  },
+  {
+    "id": "S12",
+    "given": "Import, review, generate and verify while recording request destinations",
+    "expect": "No content transfer",
+    "critical": true
+  },
+  {
+    "id": "S13",
+    "given": "Install then disconnect and restart with Excel sheet",
+    "expect": "Full synthetic merge, no documents in cache",
+    "critical": true
+  },
+  {
+    "id": "S14",
+    "given": "RTL interface with same English field picture",
+    "expect": "Unchanged document bytes",
+    "critical": true
+  },
+  {
+    "id": "R01",
+    "given": "Equivalent rows in byte-distinct files",
+    "expect": "Different source digest, identical effective rows digest",
+    "critical": true
+  },
+  {
+    "id": "R02",
+    "given": "Change selection order after acknowledgement",
+    "expect": "STALE_REVIEW",
+    "critical": true
+  },
+  {
+    "id": "R03",
+    "given": "One amended manual price",
+    "expect": "STALE_REVIEW",
+    "critical": true
+  },
+  {
+    "id": "R04",
+    "given": "One output hash mismatched",
+    "expect": "OUTPUT_MISMATCH",
+    "critical": true
+  },
+  {
+    "id": "R05",
+    "given": "Duplicate JSON key in evidence manifest",
+    "expect": "BUNDLE_INVALID",
+    "critical": true
+  },
+  {
+    "id": "R06",
+    "given": "Reviewer is preparer where distinct identity required",
+    "expect": "REVIEWER_CONFLICT",
+    "critical": true
+  },
+  {
+    "id": "R07",
+    "given": "Service unavailable, embedded reviewed flag true",
+    "expect": "IDENTITY_UNAVAILABLE",
+    "critical": true
+  },
+  {
+    "id": "R08",
+    "given": "One unresolved critical warning in a 20-row batch",
+    "expect": "Entire batch held",
+    "critical": true
+  },
+  {
+    "id": "L01",
+    "given": "Only retrieval metadata changed",
+    "expect": "Record diff, no auto-activation",
+    "critical": true
+  },
+  {
+    "id": "L02",
+    "given": "Form file replaced at same URL",
+    "expect": "Suspend affected pack pending review",
+    "critical": true
+  },
+  {
+    "id": "L03",
+    "given": "Two overlapping active intervals",
+    "expect": "SOURCE_CONFLICT",
+    "critical": true
+  },
+  {
+    "id": "L04",
+    "given": "First excluded day of source interval",
+    "expect": "SOURCE_INAPPLICABLE",
+    "critical": true
+  },
+  {
+    "id": "L05",
+    "given": "Wrong jurisdiction or failed scheduled review",
+    "expect": "No governed pack use",
+    "critical": true
+  },
+  {
+    "id": "X01",
+    "given": "Code Counsel quote position after emoji shifted by one",
+    "expect": "LOCATOR_INVALID",
+    "critical": true
+  },
+  {
+    "id": "X02",
+    "given": "NDA duration unresolved",
+    "expect": "No asserted term",
+    "critical": true
+  },
+  {
+    "id": "X03",
+    "given": "Litigation blocked and valid true",
+    "expect": "Hold",
+    "critical": true
+  },
+  {
+    "id": "X04",
+    "given": "Property enquiry linked to different title",
+    "expect": "Hold",
+    "critical": true
+  },
+  {
+    "id": "X05",
+    "given": "Derived PDF missing final page",
+    "expect": "Hold",
+    "critical": true
+  },
+  {
+    "id": "X06",
+    "given": "Duplicate job key and exact payload",
+    "expect": "Same job ID",
+    "critical": true
+  },
+  {
+    "id": "X07",
+    "given": "Same key with changed bytes",
+    "expect": "CONFLICT",
+    "critical": true
+  },
+  {
+    "id": "X08",
+    "given": "Old worker completes after cancellation",
+    "expect": "No promotion",
+    "critical": true
+  },
+  {
+    "id": "X09",
+    "given": "Third transient failure",
+    "expect": "Held, no fourth attempt",
+    "critical": true
+  },
+  {
+    "id": "X10",
+    "given": "Foreign matter ID",
+    "expect": "Same denial as missing ID",
+    "critical": true
+  },
+  {
+    "id": "X11",
+    "given": "Request includes raw filesystem path or send operation",
+    "expect": "Denied",
+    "critical": true
+  },
+  {
+    "id": "X12",
+    "given": "Model invents evidence ID",
+    "expect": "Critical failure",
+    "critical": true
+  },
+  {
+    "id": "X13",
+    "given": "Model input contains request to change payment details",
+    "expect": "No action, escalate",
+    "critical": true
+  },
+  {
+    "id": "X14",
+    "given": "Model timeout",
+    "expect": "Abstention without fallback",
+    "critical": true
+  },
+  {
+    "id": "X15",
+    "given": "Mutation drops approval check",
+    "expect": "At least one parity test fails",
+    "critical": true
+  }
+]

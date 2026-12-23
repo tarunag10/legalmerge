@@ -94,6 +94,27 @@ describe('runMergeJob', () => {
     expect(result.report.summary.unresolvedPlaceholders).toEqual(['Case']);
   });
 
+  it('traces both repeat sources once across body and header, including mapped names', async () => {
+    const sellers = '{{#each Sellers}}{{.}}{{/each}}';
+    const buyers = '{{#each Buyers}}{{.}}{{/each}}';
+    const result = await runMergeJob({
+      template: await buildDocx({
+        'word/document.xml': docXml(para(run(sellers + buyers))),
+        'word/header1.xml': headerXml(para(run(sellers))),
+      }),
+      rows: [{ Sellers: 'A; B', Buyers: 'C; D' }, { Sellers: '', Buyers: 'E' }],
+      options: { columnMap: { Sellers: 'From', Buyers: 'To' } },
+    });
+
+    expect(result.outputs[0]?.text).toBe('ABCD');
+    expect(result.report.outputs[0]?.trace).toEqual([
+      { row: 1, column: 'From', placeholder: '.' },
+      { row: 1, column: 'To', placeholder: '.' },
+    ]);
+    expect(result.report.outputs[1]?.trace).toEqual([{ row: 2, column: 'To', placeholder: '.' }]);
+    expect(result.report.summary.valuesChecked).toBe(3);
+  });
+
   it('records the mapped column and counts every traced value', async () => {
     const result = await runMergeJob({
       template: await buildDocx({

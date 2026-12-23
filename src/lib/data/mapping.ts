@@ -60,10 +60,21 @@ export function resolveMapping(
 export function rowsForMapping(rows: DatasetRow[], mapping: ColumnMapping[]): DatasetRow[] {
   const aliases = mapping.filter((entry) => entry.column && entry.column !== entry.placeholder);
 
-  if (aliases.length === 0) return rows.map((row) => ({ ...row }));
+  // Remove old spellings before applying overrides, since exact matches win
+  // over case-insensitive lookup. Read every alias from the unmodified source.
+  const excluded = new Set(
+    mapping
+      .filter((entry) => entry.column !== entry.placeholder)
+      .map((entry) => entry.placeholder.trim().toLowerCase()),
+  );
 
   return rows.map((row) => {
     const next: DatasetRow = { ...row };
+    if (excluded.size) {
+      for (const key of Object.keys(next)) {
+        if (excluded.has(key.trim().toLowerCase())) delete next[key];
+      }
+    }
     for (const entry of aliases) {
       next[entry.placeholder] = row[entry.column as string] ?? '';
     }

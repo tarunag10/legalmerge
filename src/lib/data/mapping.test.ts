@@ -57,13 +57,23 @@ describe('rowsForMapping', () => {
     expect(rows[0]).toEqual({ 'Client Name': 'Ada', ClientName: 'Ada' });
   });
 
-  it('keeps rows unchanged when a placeholder has no column', () => {
-    const source = [{ Amount: '' }];
+  it('prevents an old case variant winning over a manual mapping', () => {
+    const mapping = resolveMapping(['Client', 'Original'], ['client', 'Buyer'], {
+      Client: 'Buyer',
+      Original: 'client',
+    });
+    const rows = rowsForMapping([{ client: 'Old', Buyer: 'New' }], mapping);
+    expect(rows).toEqual([{ Client: 'New', Buyer: 'New', Original: 'Old' }]);
+  });
+
+  it('removes unbound values including case variants without changing the source', () => {
+    const source = [{ Amount: '100', AMOUNT: '200', Other: 'x' }];
     const rows = rowsForMapping(source, [
       { placeholder: 'Amount', column: null, source: 'none' },
     ]);
 
-    expect(rows).toEqual(source);
+    expect(rows).toEqual([{ Other: 'x' }]);
+    expect(source[0]?.Amount).toBe('100');
     expect(rows[0]).not.toBe(source[0]);
   });
 

@@ -10,7 +10,9 @@ The browser app and the command line use the same engine (`src/lib/merge/engine.
 ## What CI runs
 
 The workflow is `.github/workflows/ci.yml`. It runs on Node 20 on every push to `main` and on
-every pull request.
+every pull request. The separate dependency-review.yml workflow also runs
+`npm audit --include=dev --audit-level=high` on pull requests. Inspect both reports.
+Use a supported Node release satisfying Vite and Vitest, for example Node 24 locally.
 
 | Step                    | Command                                                                | What it enforces                                                                                                                                                                                                                                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -459,3 +461,25 @@ merge report.
 | Browser app | Chrome, Edge, Firefox, and Safari are the intended targets. It needs ES2022 modules, a Web Worker, Web Crypto, and IndexedDB. CI browser tests run in Chromium only. |
 | CLI         | Node 20 and newer (`engines.node: >=20`). Built to a single file in `packages/cli/dist/bin.js`.                                                                      |
 | Network     | None after the page loads. A guard test scans `src/` for network APIs and remote assets.                                                                             |
+
+## Review integrity regressions (December 2026)
+
+Run `npm run build`, `npm run evals`, then `npm run test:e2e` with Chromium installed.
+Check the report, names and actual document XML independently.
+
+* A disconnected Name must leave {{Name}} unresolved under keep, and a Name-only filename
+  must fall back to Document_1.docx. A manually entered replacement may populate Name.
+  A Seller explicitly bound to the original Name must keep that source value. Cross-check
+  mixed case spellings, conditional visibility and duplicate filename warnings.
+* Keyboard generation uses the same current preflight as the button. Change the template or
+  data selection and verify temporary answers and overrides no longer apply.
+* Verify two distinct lists in one row, one repeated in a header. Two source columns must be
+  reported, regardless of list lengths. Empty lists add no item trace. The count measures
+  distinct placeholder/source pairs per output. It does not establish truth or approval.
+* Save a template, enable session mode, rename it, delete and undo. The edited version is
+  visible in the tab, the original after reload. Delete again and reload. Neither should return.
+  Session mode still shows existing saved work. Use separate browser profiles for isolation.
+
+Unbound manual answers have null column in the trace. Filled empty source cells still show
+the column and cannot be distinguished from imported values in v1. The report hashes the
+effective dataset, not the original input file. See the [audit](AUDIT-2026-12.md).
