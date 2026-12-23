@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import JSZip from 'jszip';
 import { Dialog } from './components/Dialog';
 import { toUserMessage } from './lib/errors';
@@ -15,9 +15,10 @@ import {
   type PreflightReport,
 } from './lib/merge/preflight';
 import { parseDataFile } from './lib/data/file';
-import { rowsForMapping, resolveMapping, type MappingOverrides } from './lib/data/mapping';
+import { resolveMapping, type MappingOverrides } from './lib/data/mapping';
 import {
   applyFillValues,
+  prepareMergeRows,
   countFillValues,
   fillOptions,
   findFillItems,
@@ -35,7 +36,6 @@ import {
   listTemplates,
   putDataFile,
   putTemplate,
-  readDataFile,
   type StoredDataFile,
   type StoredTemplate,
 } from './lib/storage/repositories';
@@ -352,6 +352,8 @@ export default function App({
   const [storageError, setStorageError] = useState<string | null>(null);
   const [mergeProgress, setMergeProgress] = useState<{ done: number; total: number } | null>(null);
   const [mergeReport, setMergeReport] = useState<MergeReport | null>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
+
   const cancelMergeRef = useRef<(() => void) | null>(null);
   const [detectedPlaceholders, setDetectedPlaceholders] = useState<string[]>([]);
   const [isDetecting, setIsDetecting] = useState(false);
@@ -457,6 +459,14 @@ export default function App({
     };
   }, []);
 
+  // An old report can remain visible during debounce but cannot authorise generation.
+  const revision = useMemo(
+    () => ({ step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState }),
+    [step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState],
+  );
+  const [checkedRevision, setCheckedRevision] = useState<typeof revision | null>(null);
+  const checking = checkedRevision !== revision;
+
   // Preflight check for step 3. It reads the template and the rows again, so the
   // report always matches what the merge will do.
   useEffect(() => {
@@ -473,9 +483,8 @@ export default function App({
       void (async () => {
         try {
           const bytes = new Uint8Array(await template.bytes.arrayBuffer());
-          const rows =
-            (await readDataFile(dataFile.id)) ??
-            (JSON.parse(await dataFile.rows.text()) as Record<string, string>[]);
+          const rows = JSON.parse(await dataFile.rows.text()) as Record<string, string>[];
+          if (!Array.isArray(rows)) throw new Error('The saved rows are damaged.');
           const inspection = await inspectTemplate(bytes);
           const mapping = resolveMapping(
             inspection.placeholders,
@@ -484,7 +493,11 @@ export default function App({
           );
           const fillValues =
             fillState && fillState.dataFileId === dataFileId ? fillState.values : {};
-          const filledRows = applyFillValues(rows, mapping, fillValues);
+          const filledRows = applyFillValues(
+            rows,
+            mapping.filter((entry) => entry.column !== null),
+            fillValues,
+          );
           const report = buildPreflightReport({
             parts: inspection.parts,
             placeholders: inspection.placeholders,
@@ -492,12 +505,15 @@ export default function App({
             health: inspection.health,
             columns: dataFile.columns,
             rows: filledRows,
+            mergeRows: prepareMergeRows(rows, mapping, fillValues),
+            mergeFields: inspection.mergeFields,
             fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
             mapping: mappingOverrides,
             ...(template.rules && template.rules.length > 0 ? { rules: template.rules } : {}),
           });
           if (alive) {
             setPreflight(report);
+            setCheckedRevision(revision);
             setPreview({ id: dataFile.id, columns: dataFile.columns, rows });
             setReviewedPair(`${dataFile.id}:${template.id}`);
           }
@@ -511,16 +527,7 @@ export default function App({
       alive = false;
       clearTimeout(timer);
     };
-  }, [
-    step,
-    templateId,
-    dataFileId,
-    templates,
-    dataFiles,
-    fileNamePattern,
-    mappingOverrides,
-    fillState,
-  ]);
+  }, [step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState, revision]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -553,7 +560,7 @@ export default function App({
           case 'Enter':
             e.preventDefault();
             if (templateId && dataFileId && step === 3) {
-              handleGenerate();
+              generateButton.current?.click();
             }
             break;
         }
@@ -893,6 +900,8 @@ export default function App({
 
     undos?.clear();
     setUndoToast(null);
+    setPreview(null);
+    setFillState(null);
     setTemplates([]);
     setDataFiles([]);
     setTemplateId(null);
@@ -1119,6 +1128,7 @@ export default function App({
   };
 
   const handleGenerate = async () => {
+    if (checking || !preflight?.canMerge || isGenerating) return;
     const template = templates.find((t) => t.id === templateId);
     const dataFile = dataFiles.find((f) => f.id === dataFileId);
     if (!template || !dataFile) return;
@@ -1131,24 +1141,17 @@ export default function App({
       return;
     }
 
-    let rows: Record<string, string>[];
-    try {
-      // A session-only file is not in the database, so use the copy in memory.
-      rows =
-        (await readDataFile(dataFile.id)) ??
-        (JSON.parse(await dataFile.rows.text()) as Record<string, string>[]);
-    } catch (error) {
-      setStorageError(toUserMessage(error));
-      return;
-    }
+    // Use the exact row snapshot that passed preflight, including for session-only files.
+    if (!preview || preview.id !== dataFile.id) return;
+    const rows = preview.rows;
     if (rows.length === 0) {
       setMergeError('The saved data file has no rows. Upload it again.');
       return;
     }
 
     const fillValues = fillState && fillState.dataFileId === dataFileId ? fillState.values : {};
-    const mapping = preflight?.mapping ?? [];
-    const filledRows = applyFillValues(rows, mapping, fillValues);
+    const mapping = preflight.mapping;
+    const filledRows = prepareMergeRows(rows, mapping, fillValues);
 
     logEvent('merge:started', { rows: filledRows.length });
     setMergeError(null);
@@ -1158,14 +1161,12 @@ export default function App({
 
     const run = startMerge(
       templateBytes,
-      rowsForMapping(filledRows, mapping),
+      filledRows,
       {
         missing: 'keep',
         fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
         columnMap: Object.fromEntries(
-          mapping
-            .filter((entry) => entry.column)
-            .map((entry) => [entry.placeholder, entry.column as string]),
+          mapping.map((entry) => [entry.placeholder, entry.column]),
         ),
       },
       {
@@ -1660,7 +1661,13 @@ export default function App({
                               type="button"
                               className="row-pick"
                               aria-pressed={templateId === t.id}
-                              onClick={() => setTemplateId(t.id)}
+                              onClick={() => {
+                                if (templateId !== t.id) {
+                                  setMappingOverrides({});
+                                  setFillState(null);
+                                }
+                                setTemplateId(t.id);
+                              }}
                             >
                               <span className="check-dot">
                                 <Icon name="check" size={11} />
@@ -1899,7 +1906,13 @@ export default function App({
                               type="button"
                               className="row-pick"
                               aria-pressed={dataFileId === f.id}
-                              onClick={() => setDataFileId(f.id)}
+                              onClick={() => {
+                                if (dataFileId !== f.id) {
+                                  setMappingOverrides({});
+                                  setFillState(null);
+                                }
+                                setDataFileId(f.id);
+                              }}
                             >
                               <span className="check-dot">
                                 <Icon name="check" size={11} />
@@ -2415,8 +2428,9 @@ export default function App({
                     <button
                       type="button"
                       className="btn btn-primary btn-lg btn-block"
+                      ref={generateButton}
                       onClick={handleGenerate}
-                      disabled={!preflight || preflight.status === 'block'}
+                      disabled={checking || !preflight?.canMerge}
                       title={blocking ? `${blocking.title}. ${blocking.detail}` : undefined}
                     >
                       <Icon name="spark" size={16} />
@@ -2650,6 +2664,7 @@ export default function App({
                     className="btn btn-secondary"
                     onClick={() => {
                       setStep(1);
+                      setPreview(null);
                       setTemplateId(null);
                       setDataFileId(null);
                       setDocs([]);

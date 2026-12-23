@@ -60,10 +60,18 @@ export function resolveMapping(
 export function rowsForMapping(rows: DatasetRow[], mapping: ColumnMapping[]): DatasetRow[] {
   const aliases = mapping.filter((entry) => entry.column && entry.column !== entry.placeholder);
 
-  if (aliases.length === 0) return rows.map((row) => ({ ...row }));
+  // A manual "No column" must also suppress the engine's case-insensitive fallback.
+  const excluded = new Set(
+    mapping.filter((entry) => !entry.column).map((entry) => entry.placeholder.trim().toLowerCase()),
+  );
 
   return rows.map((row) => {
     const next: DatasetRow = { ...row };
+    if (excluded.size) {
+      for (const key of Object.keys(next)) {
+        if (excluded.has(key.trim().toLowerCase())) delete next[key];
+      }
+    }
     for (const entry of aliases) {
       next[entry.placeholder] = row[entry.column as string] ?? '';
     }

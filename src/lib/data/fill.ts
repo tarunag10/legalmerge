@@ -1,5 +1,5 @@
 import type { DatasetRow } from './dataset';
-import type { ColumnMapping } from './mapping';
+import { rowsForMapping, type ColumnMapping } from './mapping';
 
 /** How many missing or empty cells the fill form lists. */
 export const MAX_FILL_ITEMS = 100;
@@ -33,7 +33,7 @@ function isEmpty(value: unknown): boolean {
 
 /** The key for one cell in the fill form. Two placeholders on one column share a cell. */
 export function fillKey(row: number, placeholder: string, column: string | null): string {
-  return `${row}:${column ?? placeholder}`;
+  return JSON.stringify([row, column === null, column ?? placeholder]);
 }
 
 function allFillItems(rows: DatasetRow[], mapping: ColumnMapping[]): FillItem[] {
@@ -93,6 +93,20 @@ export function applyFillValues(
   }
 
   return next;
+}
+
+/**
+ * Resolve real columns first. A manual fill for a disconnected placeholder
+ * must never replace the source value used by another mapped placeholder.
+ */
+export function prepareMergeRows(
+  rows: DatasetRow[],
+  mapping: ColumnMapping[],
+  values: FillValues,
+): DatasetRow[] {
+  const source = applyFillValues(rows, mapping.filter((entry) => entry.column !== null), values);
+  const projected = rowsForMapping(source, mapping);
+  return applyFillValues(projected, mapping.filter((entry) => entry.column === null), values);
 }
 
 /** Distinct filled values in a column, for the pick list of the fill form. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyFillValues,
+  prepareMergeRows,
   countFillValues,
   fillKey,
   fillOptions,
@@ -31,8 +32,8 @@ describe('findFillItems', () => {
       { row: 2, placeholder: 'Amount' },
       { row: 3, placeholder: 'Amount' },
     ]);
-    expect(items[0]).toMatchObject({ column: 'Client Name', key: '2:Client Name' });
-    expect(items[1]).toMatchObject({ column: null, key: '1:Amount' });
+    expect(items[0]).toMatchObject({ column: 'Client Name', key: fillKey(2, 'ClientName', 'Client Name') });
+    expect(items[1]).toMatchObject({ column: null, key: fillKey(1, 'Amount', null) });
   });
 
   it('returns nothing when every mapped cell has a value', () => {
@@ -100,6 +101,22 @@ describe('applyFillValues', () => {
 
     expect(next).toEqual(rows);
     expect(next[0]).not.toBe(rows[0]);
+  });
+});
+
+describe('prepareMergeRows', () => {
+  it('isolates explicit fills from aliases of a disconnected field', () => {
+    const picks: ColumnMapping[] = [
+      { placeholder: 'Name', column: null, source: 'none' },
+      { placeholder: 'Seller', column: 'Name', source: 'manual' },
+    ];
+    const source = [{ Name: 'Ada' }];
+    expect(prepareMergeRows(source, picks, {})).toEqual([{ Seller: 'Ada' }]);
+    expect(prepareMergeRows(source, picks, { [fillKey(1, 'Name', null)]: 'Bob' })).toEqual([
+      { Seller: 'Ada', Name: 'Bob' },
+    ]);
+    expect(fillKey(1, 'Name', null)).not.toBe(fillKey(1, 'Seller', 'Name'));
+    expect(source).toEqual([{ Name: 'Ada' }]);
   });
 });
 

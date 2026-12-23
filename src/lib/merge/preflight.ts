@@ -1,10 +1,12 @@
 import {
   columnKey,
   resolveMapping,
+  rowsForMapping,
   type ColumnMapping,
   type MappingOverrides,
 } from '../data/mapping';
 import { conditionIsTrue, splitItems, type TemplateBlockSummary } from '../docx/blocks';
+import { lookupValue } from '../docx/values';
 import { inspectTemplate, type TemplateHealthCode } from '../docx/validate';
 import type { MergeRow } from './engine';
 import { expandFileName } from './naming';
@@ -141,6 +143,8 @@ export type PreflightInput = {
   placeholders: string[];
   columns: string[];
   rows: MergeRow[];
+  /** Projected rows including manual answers. Rules still inspect source columns. */
+  mergeRows?: MergeRow[];
   fileNamePattern: string;
   /** Manual placeholder-to-column picks. */
   mapping?: MappingOverrides;
@@ -210,21 +214,15 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
     }))
     .filter((entry) => entry.emptyCount > 0);
 
-  const duplicateFileNames = duplicateNames(input.rows, input.fileNamePattern);
-  const columnFor = new Map(
-    mapping.map((entry) => [entry.placeholder.toLowerCase(), entry.column] as const),
-  );
-  const blockValue = (row: MergeRow, field: string): string => {
-    const column = columnFor.get(field.toLowerCase()) ?? null;
-    return column ? valueOf(row, column) : '';
-  };
+  const projected = input.mergeRows ?? rowsForMapping(input.rows, mapping);
+  const duplicateFileNames = duplicateNames(projected, input.fileNamePattern);
   const blocks = input.blocks ?? [];
   const branches: PreflightBranch[] = blocks
     .filter((block) => block.kind !== 'each')
     .map((block) => {
       let shownRows = 0;
-      for (const row of input.rows) {
-        const truth = conditionIsTrue(blockValue(row, block.field));
+      for (const row of projected) {
+        const truth = conditionIsTrue(lookupValue(row, block.field)?.value ?? '');
         const shown = block.kind === 'if' ? truth : !truth;
         if (shown) shownRows += 1;
       }
@@ -238,7 +236,9 @@ export function buildPreflightReport(input: PreflightInput): PreflightReport {
   const repeatBlocks: PreflightRepeat[] = blocks
     .filter((block) => block.kind === 'each')
     .map((block) => {
-      const rowCounts = input.rows.map((row) => splitItems(blockValue(row, block.field)).length);
+      const rowCounts = projected.map(
+        (row) => splitItems(lookupValue(row, block.field)?.value ?? '').length,
+      );
       return {
         field: block.field,
         rowCounts,

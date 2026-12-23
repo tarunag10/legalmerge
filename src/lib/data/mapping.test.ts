@@ -57,13 +57,14 @@ describe('rowsForMapping', () => {
     expect(rows[0]).toEqual({ 'Client Name': 'Ada', ClientName: 'Ada' });
   });
 
-  it('keeps rows unchanged when a placeholder has no column', () => {
-    const source = [{ Amount: '' }];
+  it('removes unbound values including case variants without changing the source', () => {
+    const source = [{ Amount: '100', AMOUNT: '200', Other: 'x' }];
     const rows = rowsForMapping(source, [
       { placeholder: 'Amount', column: null, source: 'none' },
     ]);
 
-    expect(rows).toEqual(source);
+    expect(rows).toEqual([{ Other: 'x' }]);
+    expect(source[0]?.Amount).toBe('100');
     expect(rows[0]).not.toBe(source[0]);
   });
 
