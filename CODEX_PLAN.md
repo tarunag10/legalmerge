@@ -27,4 +27,3 @@ Legal/civic product or satellite; consolidate shared source, accessibility, dead
 4. Decide whether this remains canonical, becomes a satellite, or is archived after reviewing usage and duplication.
 
 Global coordination: [portfolio-global-plan.md](https://github.com/tarunag10/ai-switchboard/blob/main/docs/portfolio-global-plan.md)
-

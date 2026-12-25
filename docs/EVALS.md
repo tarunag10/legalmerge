@@ -467,16 +467,16 @@ merge report.
 Run `npm run build`, `npm run evals`, then `npm run test:e2e` with Chromium installed.
 Check the report, names and actual document XML independently.
 
-* A disconnected Name must leave {{Name}} unresolved under keep, and a Name-only filename
+- A disconnected Name must leave {{Name}} unresolved under keep, and a Name-only filename
   must fall back to Document_1.docx. A manually entered replacement may populate Name.
   A Seller explicitly bound to the original Name must keep that source value. Cross-check
   mixed case spellings, conditional visibility and duplicate filename warnings.
-* Keyboard generation uses the same current preflight as the button. Change the template or
+- Keyboard generation uses the same current preflight as the button. Change the template or
   data selection and verify temporary answers and overrides no longer apply.
-* Verify two distinct lists in one row, one repeated in a header. Two source columns must be
+- Verify two distinct lists in one row, one repeated in a header. Two source columns must be
   reported, regardless of list lengths. Empty lists add no item trace. The count measures
   distinct placeholder/source pairs per output. It does not establish truth or approval.
-* Save a template, enable session mode, rename it, delete and undo. The edited version is
+- Save a template, enable session mode, rename it, delete and undo. The edited version is
   visible in the tab, the original after reload. Delete again and reload. Neither should return.
   Session mode still shows existing saved work. Use separate browser profiles for isolation.
 

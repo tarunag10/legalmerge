@@ -32,7 +32,10 @@ describe('findFillItems', () => {
       { row: 2, placeholder: 'Amount' },
       { row: 3, placeholder: 'Amount' },
     ]);
-    expect(items[0]).toMatchObject({ column: 'Client Name', key: fillKey(2, 'ClientName', 'Client Name') });
+    expect(items[0]).toMatchObject({
+      column: 'Client Name',
+      key: fillKey(2, 'ClientName', 'Client Name'),
+    });
     expect(items[1]).toMatchObject({ column: null, key: fillKey(1, 'Amount', null) });
   });
 

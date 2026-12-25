@@ -25,11 +25,15 @@ describe('exportFileName', () => {
   });
 
   it('strips folder parts and illegal characters', () => {
-    expect(exportFileName(saved({ originalName: '../secrets/le:tter.docx' }))).toBe('secrets_le_tter.docx');
+    expect(exportFileName(saved({ originalName: '../secrets/le:tter.docx' }))).toBe(
+      'secrets_le_tter.docx',
+    );
   });
 
   it('falls back to the template name when the file name is empty', () => {
-    expect(exportFileName(saved({ originalName: '', name: 'My template' }))).toBe('My template.docx');
+    expect(exportFileName(saved({ originalName: '', name: 'My template' }))).toBe(
+      'My template.docx',
+    );
   });
 
   it('falls back to template.docx when both names are empty', () => {

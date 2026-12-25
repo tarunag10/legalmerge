@@ -39,7 +39,10 @@ describe('buildDataset', () => {
 
   it('needs at least one column name', () => {
     try {
-      buildDataset([['', '  '], ['a', 'b']]);
+      buildDataset([
+        ['', '  '],
+        ['a', 'b'],
+      ]);
       expect.unreachable('expected a data error');
     } catch (error) {
       expect((error as AppError).code).toBe('DATA_INVALID');

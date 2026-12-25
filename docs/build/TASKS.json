@@ -4,11 +4,7 @@
     "title": "Freeze the two existing interfaces",
     "requires": [],
     "review": "developer",
-    "files": [
-      "src/lib/evals/parity.test.ts",
-      "scripts/check-cli-fixtures.mjs",
-      "docs/EVALS.md"
-    ],
+    "files": ["src/lib/evals/parity.test.ts", "scripts/check-cli-fixtures.mjs", "docs/EVALS.md"],
     "steps": [
       "Read src/App.tsx, src/lib/merge/{preflight,engine,job,report}.ts and packages/cli/src/run.ts. Exercise the same synthetic plain-letter, mapped, missing-column and repeated-party inputs through the in-page job and built CLI.",
       "Capture ordered document hashes, part text, source tuples, names, warning IDs and exit status. Freeze generatedAt in the job. Compare stable fields rather than stripping arbitrary report differences. Explain separate CLI and browser defaults.",
@@ -19,19 +15,12 @@
       "Legacy strict still writes and exits 1. No mutation of input rows or fixture files."
     ],
     "rollback": "Revert new test harness only. Record any real baseline discrepancy before changing semantics.",
-    "cases": [
-      "W11",
-      "D02",
-      "D03",
-      "Z08"
-    ]
+    "cases": ["W11", "D02", "D03", "Z08"]
   },
   {
     "id": "B02",
     "title": "Create one preparation function for browser and CLI",
-    "requires": [
-      "B01"
-    ],
+    "requires": ["B01"],
     "review": "architect",
     "files": [
       "src/lib/merge/prepare.ts",
@@ -49,17 +38,12 @@
       "Existing v1 reports verify with the original reader."
     ],
     "rollback": "Restore adapter calls together. No database or fixture change.",
-    "cases": [
-      "D02",
-      "D03"
-    ]
+    "cases": ["D02", "D03"]
   },
   {
     "id": "B03",
     "title": "Preserve field instructions per occurrence",
-    "requires": [
-      "B01"
-    ],
+    "requires": ["B01"],
     "review": "Word engineer",
     "files": [
       "src/lib/docx/fields.ts",
@@ -77,31 +61,14 @@
       "Round-trip the original until B05 enables rendering."
     ],
     "rollback": "Remove the optional inspection path and keep old parser exports.",
-    "cases": [
-      "W01",
-      "W02",
-      "W03",
-      "W04",
-      "W05",
-      "W06",
-      "W07",
-      "W08",
-      "W09",
-      "W10",
-      "W11"
-    ]
+    "cases": ["W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08", "W09", "W10", "W11"]
   },
   {
     "id": "B04",
     "title": "Implement exact date, amount and conditional text formatting",
-    "requires": [
-      "B03"
-    ],
+    "requires": ["B03"],
     "review": "Word engineer",
-    "files": [
-      "src/lib/docx/field-format.ts",
-      "src/lib/docx/field-format.test.ts"
-    ],
+    "files": ["src/lib/docx/field-format.ts", "src/lib/docx/field-format.test.ts"],
     "steps": [
       "Implement the bounded grammar in CONTRACTS.md as a pure Result. Use Gregorian integer components, a fixed English month table and scaled decimal digits. Return a reason for each unsupported input. No ambient timezone, binary rounding or locale guessing.",
       "Apply before and after text only for a populated value. Preserve internal whitespace. Never interpolate a value back into field syntax. Use XML escaping at the final text writer only.",
@@ -112,27 +79,12 @@
       "Property sweep over 400 Gregorian years verifies February boundaries. No Date.parse fallback."
     ],
     "rollback": "Disable the new pictures as a group. Keep detection and explicit unsupported status.",
-    "cases": [
-      "W01",
-      "W02",
-      "W03",
-      "W04",
-      "W05",
-      "W06",
-      "W07",
-      "W08",
-      "W09",
-      "W10",
-      "W11"
-    ]
+    "cases": ["W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08", "W09", "W10", "W11"]
   },
   {
     "id": "B05",
     "title": "Integrate Word fidelity across every document part",
-    "requires": [
-      "B02",
-      "B04"
-    ],
+    "requires": ["B02", "B04"],
     "review": "Word engineer and practitioner",
     "files": [
       "src/lib/docx/merge.ts",
@@ -152,26 +104,12 @@
       "Run the CLI golden suite and B01 without replacing goldens."
     ],
     "rollback": "Turn off the new formatter. Keep affected governed documents held for manual formatting.",
-    "cases": [
-      "W01",
-      "W02",
-      "W03",
-      "W04",
-      "W05",
-      "W06",
-      "W07",
-      "W08",
-      "W09",
-      "W10",
-      "W11"
-    ]
+    "cases": ["W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08", "W09", "W10", "W11"]
   },
   {
     "id": "B06",
     "title": "Bound package and batch processing",
-    "requires": [
-      "B01"
-    ],
+    "requires": ["B01"],
     "review": "platform and security",
     "files": [
       "src/lib/zip/limits.ts",
@@ -190,19 +128,12 @@
       "Z01–Z04. Exactly-at-limit passes. One byte or entry beyond fails without returning partial documents. Both direct DOCX and a nested pack use the same budget. Restoring defaults preserves existing fixtures."
     ],
     "rollback": "Disable new unverified readers. Limit use to vetted small inputs and keep governed ingestion closed.",
-    "cases": [
-      "Z01",
-      "Z02",
-      "Z03",
-      "Z04"
-    ]
+    "cases": ["Z01", "Z02", "Z03", "Z04"]
   },
   {
     "id": "B07",
     "title": "Retain source positions and resolve ambiguous columns",
-    "requires": [
-      "B02"
-    ],
+    "requires": ["B02"],
     "review": "data reviewer",
     "files": [
       "src/lib/data/dataset.ts",
@@ -221,20 +152,12 @@
       "D01–D05. Legacy mappings remain deterministic. Missing old selection is held and never rebound by position. Aliases must still read original source values."
     ],
     "rollback": "Keep source index optional for v1. Disable governed use if identity is missing.",
-    "cases": [
-      "D01",
-      "D02",
-      "D03",
-      "D04",
-      "D05"
-    ]
+    "cases": ["D01", "D02", "D03", "D04", "D05"]
   },
   {
     "id": "B08",
     "title": "Select recipients and reconcile groups",
-    "requires": [
-      "B07"
-    ],
+    "requires": ["B07"],
     "review": "UX and domain reviewer",
     "files": [
       "src/lib/merge/selection.ts",
@@ -253,21 +176,12 @@
       "Three selected rows across two groups yield three outputs with disjoint membership and exact union."
     ],
     "rollback": "Disable selection and grouping for governed jobs. Do not silently generate all rows instead.",
-    "cases": [
-      "D06",
-      "D07",
-      "D08",
-      "D09",
-      "D10"
-    ]
+    "cases": ["D06", "D07", "D08", "D09", "D10"]
   },
   {
     "id": "B09",
     "title": "Stage CLI output atomically",
-    "requires": [
-      "B02",
-      "B06"
-    ],
+    "requires": ["B02", "B06"],
     "review": "CLI maintainer",
     "files": [
       "packages/cli/src/args.ts",
@@ -285,19 +199,12 @@
       "Z05–Z08. Two writers to one destination yield exactly one winner. Simulate interruption after row two, full disk, existing empty directory and mismatched report. No partial final folder."
     ],
     "rollback": "Remove the flag and keep jobs in manual private staging. Preserve existing unrelated files.",
-    "cases": [
-      "Z05",
-      "Z06",
-      "Z07",
-      "Z08"
-    ]
+    "cases": ["Z05", "Z06", "Z07", "Z08"]
   },
   {
     "id": "B10",
     "title": "Add local browser verification",
-    "requires": [
-      "B06"
-    ],
+    "requires": ["B06"],
     "review": "developer",
     "files": [
       "src/features/verify/Verify.tsx",
@@ -314,18 +221,12 @@
       "Z09–Z11. Exact pair succeeds. A byte change, extra file, wrong report and empty batch never earn governed clearance. No network request carrying selected data. End state explicitly says approval has not been checked."
     ],
     "rollback": "Remove the new route. Retain CLI verification and trusted references.",
-    "cases": [
-      "Z09",
-      "Z10",
-      "Z11"
-    ]
+    "cases": ["Z09", "Z10", "Z11"]
   },
   {
     "id": "B11",
     "title": "Separate private and saved workspaces",
-    "requires": [
-      "B02"
-    ],
+    "requires": ["B02"],
     "review": "privacy and storage",
     "files": [
       "src/lib/storage/location.ts",
@@ -344,19 +245,12 @@
       "S01–S04. Fake IndexedDB spies record zero private reads and writes. Old stored A and legacy B survive. Temporary C never appears after reload. Repeat with denied storage and two tabs."
     ],
     "rollback": "Disable private entry on failure. Preserve both stores without automatic migration or mode fallback.",
-    "cases": [
-      "S01",
-      "S02",
-      "S03",
-      "S04"
-    ]
+    "cases": ["S01", "S02", "S03", "S04"]
   },
   {
     "id": "B12",
     "title": "Create a local matter workspace and recovery path",
-    "requires": [
-      "B11"
-    ],
+    "requires": ["B11"],
     "review": "storage architect",
     "files": [
       "src/lib/storage/db.ts",
@@ -375,21 +269,12 @@
       "Search returns only permitted matter metadata. No content logged."
     ],
     "rollback": "Keep a v3-compatible read-only build for recovery. Do not downgrade IndexedDB or drop stores.",
-    "cases": [
-      "S05",
-      "S06",
-      "S07",
-      "S08",
-      "S09"
-    ]
+    "cases": ["S05", "S06", "S07", "S08", "S09"]
   },
   {
     "id": "B13",
     "title": "Make the review screen accessible and maintainable",
-    "requires": [
-      "B08",
-      "B12"
-    ],
+    "requires": ["B08", "B12"],
     "review": "UX reviewer",
     "files": [
       "src/features/review/useReview.ts",
@@ -408,19 +293,12 @@
       "S10 and D06–D10. A keyboard-only operator can resolve a missing value, cancel and return without losing selection. Screen-reader inspection must find no hidden raw values in masked labels. Existing axe and keyboard checks still pass."
     ],
     "rollback": "Restore previous panel entry using same prepared snapshot. Do not introduce parallel review logic.",
-    "cases": [
-      "S10"
-    ]
+    "cases": ["S10"]
   },
   {
     "id": "B14",
     "title": "Add independent document evaluation",
-    "requires": [
-      "B05",
-      "B08",
-      "B09",
-      "B10"
-    ],
+    "requires": ["B05", "B08", "B09", "B10"],
     "review": "QA lead",
     "files": [
       "fixtures/review/cases.json",
@@ -478,10 +356,7 @@
   {
     "id": "B15",
     "title": "Produce evidence bundles",
-    "requires": [
-      "B14",
-      "B12"
-    ],
+    "requires": ["B14", "B12"],
     "review": "architect",
     "files": [
       "schemas/review-bundle-v1.json",
@@ -497,21 +372,12 @@
       "R01–R05. Verify equal logical rows with different raw file hashes, reordered keys, changed output bytes and superseded evidence. Ensure a valid bundle cannot authorise sending."
     ],
     "rollback": "Disable sidecar export. Existing v1 report verification continues independently.",
-    "cases": [
-      "R01",
-      "R02",
-      "R03",
-      "R04",
-      "R05"
-    ]
+    "cases": ["R01", "R02", "R03", "R04", "R05"]
   },
   {
     "id": "B16",
     "title": "Bind decisions to reviewed versions",
-    "requires": [
-      "B13",
-      "B15"
-    ],
+    "requires": ["B13", "B15"],
     "review": "supervising lawyer and security",
     "files": [
       "src/lib/review/decision.ts",
@@ -529,23 +395,12 @@
       "R01–R08 plus a one-field mutation for every bound input. No invalid transition reaches export. Warnings require explicit disposition. One rejected member holds the whole batch."
     ],
     "rollback": "Keep draft review available. Disable controlled promotion and preserve audit events.",
-    "cases": [
-      "R01",
-      "R02",
-      "R03",
-      "R04",
-      "R05",
-      "R06",
-      "R07",
-      "R08"
-    ]
+    "cases": ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08"]
   },
   {
     "id": "B17",
     "title": "Manage legal sources and pack versions",
-    "requires": [
-      "B16"
-    ],
+    "requires": ["B16"],
     "review": "domain owner",
     "files": [
       "knowledge/pack-register.json",
@@ -561,20 +416,12 @@
       "L01–L05. Check the day before, first day and first excluded day for each interval. A changed attachment at the same URL suspends affected use until reviewed. Historical reproduction preserves the original governing version."
     ],
     "rollback": "Reinstate a previously reviewed version only if applicable. Suspend uncertain packs.",
-    "cases": [
-      "L01",
-      "L02",
-      "L03",
-      "L04",
-      "L05"
-    ]
+    "cases": ["L01", "L02", "L03", "L04", "L05"]
   },
   {
     "id": "B18",
     "title": "Build supervised precedent packs",
-    "requires": [
-      "B17"
-    ],
+    "requires": ["B17"],
     "review": "legal engineer and solicitor",
     "files": [
       "fixtures/professional/expected.json",
@@ -590,20 +437,12 @@
       "Each pack has success, omission, conflict and cross-matter cases. Match exact expected text and forbidden claims. Require human approval for wording and rights. No sample becomes a live precedent automatically."
     ],
     "rollback": "Withdraw only the affected pack version. Keep historical hashes and issue records.",
-    "cases": [
-      "L01",
-      "L02",
-      "L03",
-      "L04",
-      "L05"
-    ]
+    "cases": ["L01", "L02", "L03", "L04", "L05"]
   },
   {
     "id": "B19",
     "title": "Minimise diagnostic data and verify hosting",
-    "requires": [
-      "B01"
-    ],
+    "requires": ["B01"],
     "review": "security and operations",
     "files": [
       "src/lib/diagnostics.ts",
@@ -621,18 +460,12 @@
       "S11–S12. Synthetic identifiers, URLs and paths do not enter a support file or network request. Verify initial loading when Excel code is lazy-loaded. Both audits, worker execution and CLI path pass."
     ],
     "rollback": "Fall back to version-only diagnostics. Retain existing headers and audit checks.",
-    "cases": [
-      "S11",
-      "S12"
-    ]
+    "cases": ["S11", "S12"]
   },
   {
     "id": "B20",
     "title": "Paste data and reuse safe setup",
-    "requires": [
-      "B07",
-      "B12"
-    ],
+    "requires": ["B07", "B12"],
     "review": "developer",
     "files": [
       "src/features/data/Paste.tsx",
@@ -648,18 +481,12 @@
       "D11–D12. Quoted tabs, blank headers, multiline cells, a reordered sheet and a different matter must follow existing validation and require renewed selection."
     ],
     "rollback": "Delete only the new setup entry on explicit request. Keep data and templates independent.",
-    "cases": [
-      "D11",
-      "D12"
-    ]
+    "cases": ["D11", "D12"]
   },
   {
     "id": "B21",
     "title": "Install and update offline",
-    "requires": [
-      "B11",
-      "B19"
-    ],
+    "requires": ["B11", "B19"],
     "review": "security and UX",
     "files": [
       "public/manifest.webmanifest",
@@ -678,16 +505,12 @@
       "S13. A network-disabled restart completes a synthetic batch. Inspect all cache keys and bodies for client material. A mixed build cannot run."
     ],
     "rollback": "Unregister the owned worker, remove only its versioned asset caches and retain the browser workspace.",
-    "cases": [
-      "S13"
-    ]
+    "cases": ["S13"]
   },
   {
     "id": "B22",
     "title": "Localise the interface without changing legal content",
-    "requires": [
-      "B13"
-    ],
+    "requires": ["B13"],
     "review": "native language and UX reviewers",
     "files": [
       "src/i18n/en.ts",
@@ -704,23 +527,14 @@
       "S14. Run an RTL fixture, long labels, missing translation and keyboard traversal. Same legal inputs must produce identical DOCX bytes when only interface language changes."
     ],
     "rollback": "Restore English catalogue and preserve all document settings.",
-    "cases": [
-      "S14"
-    ]
+    "cases": ["S14"]
   },
   {
     "id": "B23",
     "title": "Define file-based exchange profiles",
-    "requires": [
-      "B15",
-      "B16"
-    ],
+    "requires": ["B15", "B16"],
     "review": "integration and domain owners",
-    "files": [
-      "docs/exchange/profiles.md",
-      "fixtures/exchange/",
-      "adapters/legalmerge/"
-    ],
+    "files": ["docs/exchange/profiles.md", "fixtures/exchange/", "adapters/legalmerge/"],
     "steps": [
       "Use the pinned sources in LM-X04. Build only synthetic contracts and examples here. Place live adapters in a separately approved private host. Verify version, evidence hash, authorised matter and source status before proposing any field. Align Unicode offsets, money units and date basis explicitly.",
       "Implement one adapter per review. Start with a Code Counsel preview, then NDA cover sheet, case schedule and property enquiry. A derived PDF is a separate file with its own parent hash, page count and visual review. Reject automatic write-back."
@@ -729,22 +543,12 @@
       "X01–X05. Validate round-trips against both producer and consumer. Reject unsupported version, wrong jurisdiction, missing quote, changed document and asserted approval."
     ],
     "rollback": "Disable the affected adapter and retain the incoming original read-only.",
-    "cases": [
-      "X01",
-      "X02",
-      "X03",
-      "X04",
-      "X05"
-    ]
+    "cases": ["X01", "X02", "X03", "X04", "X05"]
   },
   {
     "id": "B24",
     "title": "Implement a supervised private job runner",
-    "requires": [
-      "B23",
-      "B09",
-      "B19"
-    ],
+    "requires": ["B23", "B09", "B19"],
     "review": "security architect",
     "files": [
       "docs/exchange/runner.md",
@@ -761,19 +565,12 @@
       "X06–X09. Race two consumers and cancel after validation. A stale generation cannot promote. Transient failures permit two retries only. No client material in logs."
     ],
     "rollback": "Stop claiming work, revoke outstanding leases and reconcile staged files before restarting manual review.",
-    "cases": [
-      "X06",
-      "X07",
-      "X08",
-      "X09"
-    ]
+    "cases": ["X06", "X07", "X08", "X09"]
   },
   {
     "id": "B25",
     "title": "Evaluate optional private API, MCP and skill wrappers",
-    "requires": [
-      "B24"
-    ],
+    "requires": ["B24"],
     "review": "security architect",
     "files": [
       "docs/exchange/interfaces.md",
@@ -788,18 +585,12 @@
       "X10–X11. A foreign ID and nonexistent ID yield the same denial. Reject stale version, missing scope and excess request size. Equivalent inputs give equal codes across enabled interfaces."
     ],
     "rollback": "Disable transport and invalidate tokens. Keep offline CLI working.",
-    "cases": [
-      "X10",
-      "X11"
-    ]
+    "cases": ["X10", "X11"]
   },
   {
     "id": "B26",
     "title": "Compare optional AI proposals with deterministic mapping",
-    "requires": [
-      "B23",
-      "B14"
-    ],
+    "requires": ["B23", "B14"],
     "review": "legal evaluator",
     "files": [
       "docs/exchange/model-evals.md",
@@ -814,18 +605,12 @@
       "X12–X14. Zero fabricated locators, wrong matters, changed facts or external actions. A failed provider yields abstention. No recommendation for a cheaper model unless it passes every critical gate."
     ],
     "rollback": "Disable suggestions. Restore deterministic mapping only.",
-    "cases": [
-      "X12",
-      "X13",
-      "X14"
-    ]
+    "cases": ["X12", "X13", "X14"]
   },
   {
     "id": "B27",
     "title": "Verify permission and approval transitions",
-    "requires": [
-      "B24"
-    ],
+    "requires": ["B24"],
     "review": "formal methods reviewer",
     "files": [
       "jobs/state.test.ts",
@@ -841,23 +626,12 @@
       "X15. Rejection of stale approval, cancellation and missing reviewer must survive every sequence. Removing any guard is detected. No proof holes or unreviewed axioms."
     ],
     "rollback": "Keep promotion disabled on model divergence. Retain the bounded test suite.",
-    "cases": [
-      "X15"
-    ]
+    "cases": ["X15"]
   },
   {
     "id": "B28",
     "title": "Document pilot boundaries and release evidence",
-    "requires": [
-      "B05",
-      "B06",
-      "B08",
-      "B09",
-      "B10",
-      "B16",
-      "B18",
-      "B19"
-    ],
+    "requires": ["B05", "B06", "B08", "B09", "B10", "B16", "B18", "B19"],
     "review": "release owner and supervising practitioner",
     "files": [
       "docs/RELEASE.md",

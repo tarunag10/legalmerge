@@ -15,7 +15,9 @@ describe('extractText', () => {
   });
 
   it('keeps a tab and a line break inside a paragraph', () => {
-    const xml = wrap('<w:p><w:r><w:t>Case </w:t><w:tab/><w:t>A-1</w:t><w:br/><w:t>Next</w:t></w:r></w:p>');
+    const xml = wrap(
+      '<w:p><w:r><w:t>Case </w:t><w:tab/><w:t>A-1</w:t><w:br/><w:t>Next</w:t></w:r></w:p>',
+    );
 
     expect(extractText(xml)).toBe('Case \tA-1\nNext');
   });

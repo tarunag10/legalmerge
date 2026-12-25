@@ -32,16 +32,16 @@ data traces, verification and export integrity.
 
 ### 0.1 Repositories reviewed
 
-| Repository | Licence | What it is | What fits LegalMerge | Take? |
-| --- | --- | --- | --- | --- |
-| `open-legal-products/mike` (Mike OSS) | MIT now (older releases and forks show AGPL-3.0) | Legal AI workspace: Next.js + Express + Supabase + S3; chat, drafting, tracked changes in DOCX, tabular review, skills, Word add-in, tamper-evident exports | Export manifest with a SHA-256 hash per document and a SHA-256 digest over the manifest (Mike's `tamper-evident-exports`); preset contract templates with publisher notes; the `SKILL.md` skill and pack format | Ideas and formats only. No backend, AI chat, Sentry telemetry or connectors |
-| `open-legal-products/mike-skills` | MIT | Public legal skills in the `SKILL.md` Agent Skills format; tabular-review column definitions; bundled `.docx` assets in `assets/`; pack schema | A small template-pack format: a ZIP with a template `.docx`, optional sample data, a JSON manifest (name, version, licence, provenance) and a README, so one person can share a tested template without a server | Yes, as a new format in this repo (not a copy of skill content) |
-| `LegalQuants/lq-ai` (LQ.AI) | Apache-2.0 | Self-hosted legal AI: chat, matter projects, four-stage citation engine, anonymization layer, playbooks, tabular review with XLSX/CSV export, open skills, audit trails | Source trace for every merged value (row, column and placeholder) in the report; a per-output verification state; a client-side "mask values" option for screen sharing; playbook-style rules as readable files | Ideas only. No model calls, anonymization gateway or server stack |
-| Lean 4 law projects: `YinkaiYu/lean-cn-law`, `lexifina/lean-us-law` (CC0-1.0), `edu-ap/legal-lean` (MIT), `jaxson/lean-on-law` (MIT), `richardsondx/lean-canadian-law`, `lefttocodify/open-world-laws` | Mixed, mostly permissive | Encode statutes as Lean 4 definitions and proofs to find calculation gaps, ordering errors and broken cross-references | The "rules as code" method: put deterministic rules (dates, amounts, required fields, ordering) in explicit, tested code with a truth table; mark judgment calls as human checks | No Lean code and no runtime dependency. Use the discipline, not the toolchain |
-| `open-xml-templating/docxtemplater` | MIT core; paid modules for HTML, images, loops, tables and more | Mature DOCX/PPTX template generation in Node and the browser; loops and conditions; non-programmer syntax | Syntax lessons for conditional blocks and repeatable rows; its list of edge cases is a good test checklist | Do not replace the merge engine. Paid modules add cost and bundle weight |
-| `superdoc/docx-editor` (SuperDoc) | AGPL-3.0 or paid commercial licence | In-browser DOCX editor and SDK; tracked changes, comments, headers and footers, OOXML write-back, React wrapper | In-app template preview and edit, tracked changes | Blocked by the AGPL licence unless the owner buys a commercial licence. Defer |
-| `Open-Source-Legal/OpenContracts` | MIT | Document intelligence: annotations, citation graph, agents, MCP server | Annotation and citation-tracing models for a future review surface | Server-side; not needed for v0.x. Reference only |
-| `jhpyle/docassemble` | MIT | Guided interviews and document assembly in Python/YAML | A guided "fill the missing values" form before merge; rules that block a merge when a required value is empty | Idea only. No Python in the app |
+| Repository                                                                                                                                                                                             | Licence                                                         | What it is                                                                                                                                                              | What fits LegalMerge                                                                                                                                                                                             | Take?                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `open-legal-products/mike` (Mike OSS)                                                                                                                                                                  | MIT now (older releases and forks show AGPL-3.0)                | Legal AI workspace: Next.js + Express + Supabase + S3; chat, drafting, tracked changes in DOCX, tabular review, skills, Word add-in, tamper-evident exports             | Export manifest with a SHA-256 hash per document and a SHA-256 digest over the manifest (Mike's `tamper-evident-exports`); preset contract templates with publisher notes; the `SKILL.md` skill and pack format  | Ideas and formats only. No backend, AI chat, Sentry telemetry or connectors   |
+| `open-legal-products/mike-skills`                                                                                                                                                                      | MIT                                                             | Public legal skills in the `SKILL.md` Agent Skills format; tabular-review column definitions; bundled `.docx` assets in `assets/`; pack schema                          | A small template-pack format: a ZIP with a template `.docx`, optional sample data, a JSON manifest (name, version, licence, provenance) and a README, so one person can share a tested template without a server | Yes, as a new format in this repo (not a copy of skill content)               |
+| `LegalQuants/lq-ai` (LQ.AI)                                                                                                                                                                            | Apache-2.0                                                      | Self-hosted legal AI: chat, matter projects, four-stage citation engine, anonymization layer, playbooks, tabular review with XLSX/CSV export, open skills, audit trails | Source trace for every merged value (row, column and placeholder) in the report; a per-output verification state; a client-side "mask values" option for screen sharing; playbook-style rules as readable files  | Ideas only. No model calls, anonymization gateway or server stack             |
+| Lean 4 law projects: `YinkaiYu/lean-cn-law`, `lexifina/lean-us-law` (CC0-1.0), `edu-ap/legal-lean` (MIT), `jaxson/lean-on-law` (MIT), `richardsondx/lean-canadian-law`, `lefttocodify/open-world-laws` | Mixed, mostly permissive                                        | Encode statutes as Lean 4 definitions and proofs to find calculation gaps, ordering errors and broken cross-references                                                  | The "rules as code" method: put deterministic rules (dates, amounts, required fields, ordering) in explicit, tested code with a truth table; mark judgment calls as human checks                                 | No Lean code and no runtime dependency. Use the discipline, not the toolchain |
+| `open-xml-templating/docxtemplater`                                                                                                                                                                    | MIT core; paid modules for HTML, images, loops, tables and more | Mature DOCX/PPTX template generation in Node and the browser; loops and conditions; non-programmer syntax                                                               | Syntax lessons for conditional blocks and repeatable rows; its list of edge cases is a good test checklist                                                                                                       | Do not replace the merge engine. Paid modules add cost and bundle weight      |
+| `superdoc/docx-editor` (SuperDoc)                                                                                                                                                                      | AGPL-3.0 or paid commercial licence                             | In-browser DOCX editor and SDK; tracked changes, comments, headers and footers, OOXML write-back, React wrapper                                                         | In-app template preview and edit, tracked changes                                                                                                                                                                | Blocked by the AGPL licence unless the owner buys a commercial licence. Defer |
+| `Open-Source-Legal/OpenContracts`                                                                                                                                                                      | MIT                                                             | Document intelligence: annotations, citation graph, agents, MCP server                                                                                                  | Annotation and citation-tracing models for a future review surface                                                                                                                                               | Server-side; not needed for v0.x. Reference only                              |
+| `jhpyle/docassemble`                                                                                                                                                                                   | MIT                                                             | Guided interviews and document assembly in Python/YAML                                                                                                                  | A guided "fill the missing values" form before merge; rules that block a merge when a required value is empty                                                                                                    | Idea only. No Python in the app                                               |
 
 Rejected without further work: `TurboDocx/html-to-docx` (no HTML templates in scope),
 `accordproject/template-archive` (smart legal contracts, a different product), and the AI chat,
@@ -53,17 +53,17 @@ LegalMerge stays telemetry-free.
 
 S means under 1 day, M means 1 to 3 days, L means more than 3 days, including tests and docs.
 
-| Priority | Addition | Source | Why it fits | Effort |
-| --- | --- | --- | --- | --- |
-| 1 | Report integrity: add a manifest `digest` (SHA-256 over sorted-key JSON, no whitespace, excluding digest and signature fields) to `merge-report.json`, and add `legalmerge verify --report r.json --zip out.zip` that recomputes every document hash and exits 1 on a mismatch | Mike tamper-evident exports | The report already holds per-file SHA-256 hashes. A digest over the whole report and a one-command check make a batch easy to audit in CI. No signing key is needed; a signature can come later | S |
-| 2 | Source trace per output: record for each output which row, column and placeholder fed each value; show the count of values checked in the report and results view | LQ citation ledger | A user can point to where a value came from. It works fully offline and needs no model | S |
-| 3 | Template pack import/export: ZIP with `template.docx`, optional `sample.csv`, `README.md` and `pack.json` (name, version, licence, author, placeholder list, tests run). Validate ZIP limits and paths; import shows a preview before save | Mike skills packs, `assets/` templates | Share one tested template with a colleague without a backend or accounts. Reuses the existing ZIP and validation code | M |
-| 4 | Conditional blocks and repeatable rows: `{{#if Field}}...{{/if}}`, `{{#unless}}` and `{{#each Items}}` with a small, non-eval parser (no `eval`, no `new Function`); preflight lists every branch and every row count; missing or empty values follow the `missing` rule | docxtemplater syntax, Lean rules-as-code discipline | Covers the most requested template feature (a block that appears only for some rows, or a table row per item) and is fully deterministic. Needs a written grammar and tests before code. This extends Optional Phase 9 | M-L |
-| 5 | Data rules check: per template or pack, declare simple rules (required, date format, number range, duplicate key, pattern) in a safe declarative table; preflight shows red/amber and the report records each check | Lean rules-as-code, docassemble | Catches bad rows before merge, which fits the existing preflight model. Must stay data-only, no script execution | M |
-| 6 | Guided fill form: a table of placeholders with missing or empty values, so the user can type or pick values before merge instead of editing the CSV | docassemble | Helps small batches and removes a common error. Values stay in the tab; add a "clear entered values" action | M |
-| 7 | Mask values toggle in the data and result preview | LQ anonymization idea | Hides cell text for screenshots or screen sharing without changing the merge | S |
-| 8 | Word task-pane add-in that runs the same engine | Mike Word add-in | Meets users inside Word, but needs an Office manifest, a hosted HTTPS page, separate tests and a new privacy statement | L; only if asked |
-| 9 | In-app DOCX preview or tracked-change edit | SuperDoc | Useful for checking a template in the app, but AGPL blocks the open-source build under the current proprietary licence | L; blocked unless the owner buys a commercial licence |
+| Priority | Addition                                                                                                                                                                                                                                                                       | Source                                              | Why it fits                                                                                                                                                                                                            | Effort                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1        | Report integrity: add a manifest `digest` (SHA-256 over sorted-key JSON, no whitespace, excluding digest and signature fields) to `merge-report.json`, and add `legalmerge verify --report r.json --zip out.zip` that recomputes every document hash and exits 1 on a mismatch | Mike tamper-evident exports                         | The report already holds per-file SHA-256 hashes. A digest over the whole report and a one-command check make a batch easy to audit in CI. No signing key is needed; a signature can come later                        | S                                                     |
+| 2        | Source trace per output: record for each output which row, column and placeholder fed each value; show the count of values checked in the report and results view                                                                                                              | LQ citation ledger                                  | A user can point to where a value came from. It works fully offline and needs no model                                                                                                                                 | S                                                     |
+| 3        | Template pack import/export: ZIP with `template.docx`, optional `sample.csv`, `README.md` and `pack.json` (name, version, licence, author, placeholder list, tests run). Validate ZIP limits and paths; import shows a preview before save                                     | Mike skills packs, `assets/` templates              | Share one tested template with a colleague without a backend or accounts. Reuses the existing ZIP and validation code                                                                                                  | M                                                     |
+| 4        | Conditional blocks and repeatable rows: `{{#if Field}}...{{/if}}`, `{{#unless}}` and `{{#each Items}}` with a small, non-eval parser (no `eval`, no `new Function`); preflight lists every branch and every row count; missing or empty values follow the `missing` rule       | docxtemplater syntax, Lean rules-as-code discipline | Covers the most requested template feature (a block that appears only for some rows, or a table row per item) and is fully deterministic. Needs a written grammar and tests before code. This extends Optional Phase 9 | M-L                                                   |
+| 5        | Data rules check: per template or pack, declare simple rules (required, date format, number range, duplicate key, pattern) in a safe declarative table; preflight shows red/amber and the report records each check                                                            | Lean rules-as-code, docassemble                     | Catches bad rows before merge, which fits the existing preflight model. Must stay data-only, no script execution                                                                                                       | M                                                     |
+| 6        | Guided fill form: a table of placeholders with missing or empty values, so the user can type or pick values before merge instead of editing the CSV                                                                                                                            | docassemble                                         | Helps small batches and removes a common error. Values stay in the tab; add a "clear entered values" action                                                                                                            | M                                                     |
+| 7        | Mask values toggle in the data and result preview                                                                                                                                                                                                                              | LQ anonymization idea                               | Hides cell text for screenshots or screen sharing without changing the merge                                                                                                                                           | S                                                     |
+| 8        | Word task-pane add-in that runs the same engine                                                                                                                                                                                                                                | Mike Word add-in                                    | Meets users inside Word, but needs an Office manifest, a hosted HTTPS page, separate tests and a new privacy statement                                                                                                 | L; only if asked                                      |
+| 9        | In-app DOCX preview or tracked-change edit                                                                                                                                                                                                                                     | SuperDoc                                            | Useful for checking a template in the app, but AGPL blocks the open-source build under the current proprietary licence                                                                                                 | L; blocked unless the owner buys a commercial licence |
 
 Recommended v0.2 slice: items 1 to 4 are the best mix of value, low risk and fit with the current
 architecture. Item 4 needs an owner decision because it changes the documented placeholder
@@ -156,16 +156,16 @@ first at roughly 4 to 6 days.
 
 ### 2.1 Inventory
 
-| Path | Lines | Role |
-| --- | --- | --- |
-| `index.html` | 12 | Single entry, title `LegalMerge`, no meta description, no OG tags |
-| `src/main.tsx` | 58 | Hand-rolled page switch (`home` / `guide`), dark-mode state, `localStorage` key `legalmerge_darkmode` |
-| `src/App.tsx` | 1,086 | Whole product: parsing, storage, merge, ZIP, UI for 4 steps and 2 modals |
-| `src/Guide.tsx` | 478 | Long-form documentation page |
-| `src/styles/app.css` | 84 | Tailwind v4 import, dark variant, and a block of `.dark .bg-white` style overrides |
-| `vite.config.ts` | 14 | Tailwind + React. `css.darkMode` is inert in Tailwind v4 |
-| `vercel.json` | 5 | SPA rewrite only, no headers |
-| `package.json` | 30 | React 19, JSZip 3.10, Vite 7, TS 5.9. No test, lint or CI script |
+| Path                 | Lines | Role                                                                                                  |
+| -------------------- | ----- | ----------------------------------------------------------------------------------------------------- |
+| `index.html`         | 12    | Single entry, title `LegalMerge`, no meta description, no OG tags                                     |
+| `src/main.tsx`       | 58    | Hand-rolled page switch (`home` / `guide`), dark-mode state, `localStorage` key `legalmerge_darkmode` |
+| `src/App.tsx`        | 1,086 | Whole product: parsing, storage, merge, ZIP, UI for 4 steps and 2 modals                              |
+| `src/Guide.tsx`      | 478   | Long-form documentation page                                                                          |
+| `src/styles/app.css` | 84    | Tailwind v4 import, dark variant, and a block of `.dark .bg-white` style overrides                    |
+| `vite.config.ts`     | 14    | Tailwind + React. `css.darkMode` is inert in Tailwind v4                                              |
+| `vercel.json`        | 5     | SPA rewrite only, no headers                                                                          |
+| `package.json`       | 30    | React 19, JSZip 3.10, Vite 7, TS 5.9. No test, lint or CI script                                      |
 
 No `.github`, no tests, no linter, no formatter, no `LICENSE`, no `SECURITY.md`, no `CHANGELOG`.
 `README.md` is the one line `# cto-tanstack-convex`, which does not match the product or the
@@ -190,28 +190,28 @@ package name. `CLAUDE.md` is a Convex style guide for a stack this repo does not
 
 Severity: **P0** blocks the product, **P1** breaks trust or data, **P2** polish and reach.
 
-| # | Sev | Defect | Where | Evidence |
-| --- | --- | --- | --- | --- |
-| 1 | P0 | Merge is a no-op. Placeholders are searched in base64 text. | `App.tsx:459-465` | Script: base64 changed = false, extracted text still `Dear {{ClientName}},` |
-| 2 | P0 | Split-run placeholders are not handled. Word splits `{{ClientName}}` across `<w:r>` runs when the user formats, types or autocorrects. | `App.tsx:101`, `App.tsx:464` | Any regex on the raw XML or on the joined text misses these |
-| 3 | P0 | Merge never touches headers, footers, text boxes, footnotes or tables in separate parts. A case number in the page header is the most common legal use. | `App.tsx:455-490` | Only `template.content` (the whole base64) is processed, so no part is processed at all |
-| 4 | P1 | XLSX parser cannot read real files. It reads only `<v>` values, so text cells appear as shared-string indexes; it assumes `sheet1.xml` and positional cells, so gaps shift columns. | `parseXLSX`, line 142 | Code review; shared strings are never read |
-| 5 | P1 | CSV parser is not RFC 4180. Quoted commas, quoted newlines, escaped quotes and CRLF all break. | `parseCSV`, line 399 | Splits on the delimiter character |
-| 6 | P1 | Storage silently fails at the ~5 MB `localStorage` quota. Base64 adds 33 percent, so ~3 templates can fill it. The only signal is a `console.error`. | `saveToStorage`, line 68 | Code review |
-| 7 | P1 | Default filename pattern `{{Name}}_{{Index}}` with no `Name` column yields `_1.docx`, not the documented `Document_1.docx`. | line 220, 468 | Code review |
-| 8 | P1 | Duplicate output names silently overwrite each other in the ZIP. | `downloadAsZip`, line 495 | `zip.file` replaces by name |
-| 9 | P1 | Delete is immediate and irreversible, for templates and for data sets, with no confirmation and no undo. | lines 394, 445 | Code review |
-| 10 | P1 | Every failure path ends in `console.error` or nothing: bad DOCX, bad XLSX, empty file, quota, worker failure. The user sees no message. | multiple | No toast, no error state, no boundary |
-| 11 | P1 | Filename values are sanitised; the literal parts of the pattern are not. `../x` and reserved Windows names pass through. | line 468 | Code review |
-| 12 | P2 | The guide makes false claims: placeholders are replaced, `Document_1.docx` fallback, quote-safe CSV, batch guidance under 500 rows that nothing enforces. | `Guide.tsx` | Compare with defects 1, 5, 7 |
-| 13 | P2 | Dark mode overrides utilities: `.dark .bg-gray-900` becomes near-white, so a selected template card and the primary buttons render white text on a near-white background. Page background `#f5f5f7` is hard-coded and never darkens. | `app.css:16-70` | Code review |
-| 14 | P2 | Accessibility: clickable `div`s (template and data cards) have no role or tab stop; icon buttons have `title` but no `aria-label`; the modal has no `role="dialog"`, no focus trap, no Escape; progress steps are unlabeled buttons; `.using-mouse * { outline: none }` kills focus rings; muted text is `gray-400` on white (~2.6:1). | `App.tsx:580-760`, `app.css:78` | Code review |
-| 15 | P2 | No `main` landmark, no skip link, no `aria-live` for "Detecting...", "Creating ZIP...", generation result. | `App.tsx:520+` | Code review |
-| 16 | P2 | Dead code and state: `useRef` imported but unused, `templateIds` never read, `downloadBase64` always uses the DOCX MIME type, `css.darkMode` does nothing. | lines 1, 217, 47, `vite.config.ts` | Code review |
-| 17 | P2 | No file validation. Any file renamed `.docx` is accepted; a zip with no `word/document.xml` gives an empty placeholder list and a template that silently does nothing. | line 297 | Code review |
-| 18 | P2 | Large-batch work runs on the main thread with no progress or cancel. 1,000 rows freeze the tab. | `handleGenerate` | Code review |
-| 19 | P2 | No template body preview, no data table preview, no column-to-placeholder mapping. Users must edit the CSV when names differ. | UI | Code review |
-| 20 | P2 | No SEO or sharing metadata, no `robots.txt`, no OG image, no manifest, no offline support. | `index.html` | Code review |
+| #   | Sev | Defect                                                                                                                                                                                                                                                                                                                                 | Where                              | Evidence                                                                                |
+| --- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------- |
+| 1   | P0  | Merge is a no-op. Placeholders are searched in base64 text.                                                                                                                                                                                                                                                                            | `App.tsx:459-465`                  | Script: base64 changed = false, extracted text still `Dear {{ClientName}},`             |
+| 2   | P0  | Split-run placeholders are not handled. Word splits `{{ClientName}}` across `<w:r>` runs when the user formats, types or autocorrects.                                                                                                                                                                                                 | `App.tsx:101`, `App.tsx:464`       | Any regex on the raw XML or on the joined text misses these                             |
+| 3   | P0  | Merge never touches headers, footers, text boxes, footnotes or tables in separate parts. A case number in the page header is the most common legal use.                                                                                                                                                                                | `App.tsx:455-490`                  | Only `template.content` (the whole base64) is processed, so no part is processed at all |
+| 4   | P1  | XLSX parser cannot read real files. It reads only `<v>` values, so text cells appear as shared-string indexes; it assumes `sheet1.xml` and positional cells, so gaps shift columns.                                                                                                                                                    | `parseXLSX`, line 142              | Code review; shared strings are never read                                              |
+| 5   | P1  | CSV parser is not RFC 4180. Quoted commas, quoted newlines, escaped quotes and CRLF all break.                                                                                                                                                                                                                                         | `parseCSV`, line 399               | Splits on the delimiter character                                                       |
+| 6   | P1  | Storage silently fails at the ~5 MB `localStorage` quota. Base64 adds 33 percent, so ~3 templates can fill it. The only signal is a `console.error`.                                                                                                                                                                                   | `saveToStorage`, line 68           | Code review                                                                             |
+| 7   | P1  | Default filename pattern `{{Name}}_{{Index}}` with no `Name` column yields `_1.docx`, not the documented `Document_1.docx`.                                                                                                                                                                                                            | line 220, 468                      | Code review                                                                             |
+| 8   | P1  | Duplicate output names silently overwrite each other in the ZIP.                                                                                                                                                                                                                                                                       | `downloadAsZip`, line 495          | `zip.file` replaces by name                                                             |
+| 9   | P1  | Delete is immediate and irreversible, for templates and for data sets, with no confirmation and no undo.                                                                                                                                                                                                                               | lines 394, 445                     | Code review                                                                             |
+| 10  | P1  | Every failure path ends in `console.error` or nothing: bad DOCX, bad XLSX, empty file, quota, worker failure. The user sees no message.                                                                                                                                                                                                | multiple                           | No toast, no error state, no boundary                                                   |
+| 11  | P1  | Filename values are sanitised; the literal parts of the pattern are not. `../x` and reserved Windows names pass through.                                                                                                                                                                                                               | line 468                           | Code review                                                                             |
+| 12  | P2  | The guide makes false claims: placeholders are replaced, `Document_1.docx` fallback, quote-safe CSV, batch guidance under 500 rows that nothing enforces.                                                                                                                                                                              | `Guide.tsx`                        | Compare with defects 1, 5, 7                                                            |
+| 13  | P2  | Dark mode overrides utilities: `.dark .bg-gray-900` becomes near-white, so a selected template card and the primary buttons render white text on a near-white background. Page background `#f5f5f7` is hard-coded and never darkens.                                                                                                   | `app.css:16-70`                    | Code review                                                                             |
+| 14  | P2  | Accessibility: clickable `div`s (template and data cards) have no role or tab stop; icon buttons have `title` but no `aria-label`; the modal has no `role="dialog"`, no focus trap, no Escape; progress steps are unlabeled buttons; `.using-mouse * { outline: none }` kills focus rings; muted text is `gray-400` on white (~2.6:1). | `App.tsx:580-760`, `app.css:78`    | Code review                                                                             |
+| 15  | P2  | No `main` landmark, no skip link, no `aria-live` for "Detecting...", "Creating ZIP...", generation result.                                                                                                                                                                                                                             | `App.tsx:520+`                     | Code review                                                                             |
+| 16  | P2  | Dead code and state: `useRef` imported but unused, `templateIds` never read, `downloadBase64` always uses the DOCX MIME type, `css.darkMode` does nothing.                                                                                                                                                                             | lines 1, 217, 47, `vite.config.ts` | Code review                                                                             |
+| 17  | P2  | No file validation. Any file renamed `.docx` is accepted; a zip with no `word/document.xml` gives an empty placeholder list and a template that silently does nothing.                                                                                                                                                                 | line 297                           | Code review                                                                             |
+| 18  | P2  | Large-batch work runs on the main thread with no progress or cancel. 1,000 rows freeze the tab.                                                                                                                                                                                                                                        | `handleGenerate`                   | Code review                                                                             |
+| 19  | P2  | No template body preview, no data table preview, no column-to-placeholder mapping. Users must edit the CSV when names differ.                                                                                                                                                                                                          | UI                                 | Code review                                                                             |
+| 20  | P2  | No SEO or sharing metadata, no `robots.txt`, no OG image, no manifest, no offline support.                                                                                                                                                                                                                                             | `index.html`                       | Code review                                                                             |
 
 ### 2.4 False documentation
 
@@ -423,12 +423,12 @@ Unit tests for this module are the acceptance gate for the whole project.
 
 IndexedDB database `legalmerge`, version 1:
 
-| Store | Key | Value |
-| --- | --- | --- |
-| `templates` | `id` | `{ id, name, fileName, bytes: Blob, sha256, sizeBytes, placeholders: string[], note, createdAt, updatedAt }` |
-| `datasets` | `id` | `{ id, name, sourceName, format, columns: string[], rowCount, rows: Blob (JSON), sheetName, headerRow, createdAt }` |
-| `settings` | `key` | `{ key, value }` |
-| `jobs` | `id` | `{ id, templateId, datasetId, options, status, counts, report, createdAt }` |
+| Store       | Key   | Value                                                                                                               |
+| ----------- | ----- | ------------------------------------------------------------------------------------------------------------------- |
+| `templates` | `id`  | `{ id, name, fileName, bytes: Blob, sha256, sizeBytes, placeholders: string[], note, createdAt, updatedAt }`        |
+| `datasets`  | `id`  | `{ id, name, sourceName, format, columns: string[], rowCount, rows: Blob (JSON), sheetName, headerRow, createdAt }` |
+| `settings`  | `key` | `{ key, value }`                                                                                                    |
+| `jobs`      | `id`  | `{ id, templateId, datasetId, options, status, counts, report, createdAt }`                                         |
 
 `jobs` holds metadata only, never document bytes. Results live in memory and are cleared on
 leave, with an optional "keep last batch" that stores the ZIP blob.
@@ -441,10 +441,18 @@ one-time banner.
 
 ```ts
 type AppErrorCode =
-  | 'FILE_TYPE_UNSUPPORTED' | 'DOCX_INVALID' | 'DOCX_NO_BODY'
-  | 'DATA_UNREADABLE' | 'DATA_NO_HEADER' | 'DATA_TOO_MANY_ROWS'
-  | 'PLACEHOLDER_UNRESOLVED' | 'STORAGE_QUOTA' | 'STORAGE_BLOCKED'
-  | 'MERGE_FAILED' | 'MERGE_CANCELLED' | 'DOWNLOAD_FAILED';
+  | 'FILE_TYPE_UNSUPPORTED'
+  | 'DOCX_INVALID'
+  | 'DOCX_NO_BODY'
+  | 'DATA_UNREADABLE'
+  | 'DATA_NO_HEADER'
+  | 'DATA_TOO_MANY_ROWS'
+  | 'PLACEHOLDER_UNRESOLVED'
+  | 'STORAGE_QUOTA'
+  | 'STORAGE_BLOCKED'
+  | 'MERGE_FAILED'
+  | 'MERGE_CANCELLED'
+  | 'DOWNLOAD_FAILED';
 ```
 
 Every `AppError` carries `code`, `message` (one sentence, plain English), `hint` (what to do
@@ -490,6 +498,7 @@ Acceptance: CI green on a fresh clone; `npm run lint` clean; the app still build
 7. Add `lib/docx/validate.ts`: part inventory shown before merge ("body, 2 headers, 1 footer").
 
 Acceptance (all must pass):
+
 - `fixtures/templates/basic.docx` + 3 rows yields 3 files whose extracted text contains the row
   values.
 - Header and footer placeholders are merged.
@@ -644,20 +653,21 @@ the previous deploy in one action; the guide has no statement that the tests do 
 
 ## 6. Sequencing and effort
 
-| Phase | Work | Days | Depends on |
-| --- | --- | --- | --- |
-| 0 | Guardrails | 0.5 | — |
-| 1 | Merge engine | 4-6 | 0 |
-| 2 | Data ingestion | 2-3 | 0 |
-| 3 | Storage and lifecycle | 2-3 | 0 |
-| 4 | Workflow and CLI | 3-4 | 1,2,3 |
-| 5 | Accessibility and tokens | 2-3 | 0 |
-| 6 | Security headers and guards | 1.5-2 | 0 |
-| 7 | Evals and fixtures | 3-4 | 1,2,4 |
-| 8 | Delivery and launch | 2-3 | all |
-| **Total** | | **20-27** | |
+| Phase     | Work                        | Days      | Depends on |
+| --------- | --------------------------- | --------- | ---------- |
+| 0         | Guardrails                  | 0.5       | —          |
+| 1         | Merge engine                | 4-6       | 0          |
+| 2         | Data ingestion              | 2-3       | 0          |
+| 3         | Storage and lifecycle       | 2-3       | 0          |
+| 4         | Workflow and CLI            | 3-4       | 1,2,3      |
+| 5         | Accessibility and tokens    | 2-3       | 0          |
+| 6         | Security headers and guards | 1.5-2     | 0          |
+| 7         | Evals and fixtures          | 3-4       | 1,2,4      |
+| 8         | Delivery and launch         | 2-3       | all        |
+| **Total** |                             | **20-27** |            |
 
 Milestones:
+
 - **M1, honest tool (day 7):** phases 0, 1. Merge works, tested, reported. The guide is corrected
   or marked beta.
 - **M2, usable tool (day 13):** phases 2, 3. Real Excel, real storage, no silent failures.
@@ -665,6 +675,7 @@ Milestones:
 - **M4, v1.0 (day 25):** phases 7, 8. Golden files, e2e, docs, release.
 
 Quick wins for the first 48 hours, if a full phase cannot start today:
+
 1. Disable the Generate button or show a "beta: merge not yet reliable" banner until Phase 1
    lands. Shipping a no-op merge is worse than shipping nothing.
 2. Add the error boundary and visible error messages (defects 10, 6).
@@ -710,16 +721,17 @@ exceeds 6 s or if the main thread is blocked longer than 100 ms.
 
 ## 8. Risks and open questions
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| OOXML merge is harder than expected (fields, content controls, altChunk) | Schedule slip in Phase 1 | Time-box to the part matrix in 4.2; report unsupported constructs in preflight instead of guessing |
-| Picking a parser library adds supply-chain and bundle weight | Security review, size | Pin versions, run `npm audit`, dynamic-import SheetJS only on `.xlsx`, check bundle budget |
-| `localStorage` users lose data during the IndexedDB move | Trust | Idempotent migration that keeps legacy keys until a verified read-back |
-| Big batches exhaust memory (results held as `Uint8Array`) | Crash | Stream ZIP generation, cap in-memory results, offer "generate and download in chunks" |
-| False privacy claims create legal exposure | Reputation | Test the claim, state it precisely, add the privacy page |
-| The owner wants a backend later (sharing, teams) | Architecture churn | Keep the engine pure and portable; add the backend as a separate phase with a new privacy statement |
+| Risk                                                                     | Impact                   | Mitigation                                                                                          |
+| ------------------------------------------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------------------- |
+| OOXML merge is harder than expected (fields, content controls, altChunk) | Schedule slip in Phase 1 | Time-box to the part matrix in 4.2; report unsupported constructs in preflight instead of guessing  |
+| Picking a parser library adds supply-chain and bundle weight             | Security review, size    | Pin versions, run `npm audit`, dynamic-import SheetJS only on `.xlsx`, check bundle budget          |
+| `localStorage` users lose data during the IndexedDB move                 | Trust                    | Idempotent migration that keeps legacy keys until a verified read-back                              |
+| Big batches exhaust memory (results held as `Uint8Array`)                | Crash                    | Stream ZIP generation, cap in-memory results, offer "generate and download in chunks"               |
+| False privacy claims create legal exposure                               | Reputation               | Test the claim, state it precisely, add the privacy page                                            |
+| The owner wants a backend later (sharing, teams)                         | Architecture churn       | Keep the engine pure and portable; add the backend as a separate phase with a new privacy statement |
 
 Open questions for the owner:
+
 1. Licence: MIT or proprietary? The plan needs one to add `LICENSE`.
 2. Is `.xlsx` a must-have for v1, or can it ship after the merge fix? It changes the schedule.
 3. Should the app support native Word `MERGEFIELD` fields, or stay with `{{...}}` only?

@@ -2,13 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import { AppError } from '../errors';
 import { parseXlsx } from './xlsx';
-import {
-  buildXlsx,
-  inlineCell,
-  numberCell,
-  row,
-  sharedCell,
-} from './__fixtures__/xlsxBuilder';
+import { buildXlsx, inlineCell, numberCell, row, sharedCell } from './__fixtures__/xlsxBuilder';
 
 describe('parseXlsx', () => {
   it('reads shared strings, inline strings and numbers', async () => {
@@ -47,16 +41,8 @@ describe('parseXlsx', () => {
 
   it('reads the first sheet by default and any sheet by name', async () => {
     const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(
-      book,
-      XLSX.utils.aoa_to_sheet([['Name'], ['First']]),
-      'First',
-    );
-    XLSX.utils.book_append_sheet(
-      book,
-      XLSX.utils.aoa_to_sheet([['Name'], ['Second']]),
-      'Second',
-    );
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Name'], ['First']]), 'First');
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Name'], ['Second']]), 'Second');
     const bytes = new Uint8Array(XLSX.write(book, { type: 'array', bookType: 'xlsx' }));
 
     expect((await parseXlsx(bytes)).rows[0]?.Name).toBe('First');

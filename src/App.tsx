@@ -468,8 +468,26 @@ export default function App({
 
   // An old report can remain visible during debounce but cannot authorise generation.
   const revision = useMemo(
-    () => ({ step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState }),
-    [step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState],
+    () => ({
+      step,
+      templateId,
+      dataFileId,
+      templates,
+      dataFiles,
+      fileNamePattern,
+      mappingOverrides,
+      fillState,
+    }),
+    [
+      step,
+      templateId,
+      dataFileId,
+      templates,
+      dataFiles,
+      fileNamePattern,
+      mappingOverrides,
+      fillState,
+    ],
   );
   const [checkedRevision, setCheckedRevision] = useState<typeof revision | null>(null);
   const checking = checkedRevision !== revision;
@@ -535,13 +553,30 @@ export default function App({
       cancelMergeRef.current?.();
       clearTimeout(timer);
     };
-  }, [step, templateId, dataFileId, templates, dataFiles, fileNamePattern, mappingOverrides, fillState, revision]);
+  }, [
+    step,
+    templateId,
+    dataFileId,
+    templates,
+    dataFiles,
+    fileNamePattern,
+    mappingOverrides,
+    fillState,
+    revision,
+  ]);
 
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // A dialog is open, so the page shortcuts stay out of the way.
-      if (isGenerating || pendingDelete || settingsOpen || editingTemplateId || packPreview || packExportTemplate)
+      if (
+        isGenerating ||
+        pendingDelete ||
+        settingsOpen ||
+        editingTemplateId ||
+        packPreview ||
+        packExportTemplate
+      )
         return;
       if (e.ctrlKey || e.metaKey) {
         switch (e.key) {
@@ -1191,9 +1226,7 @@ export default function App({
       {
         missing: 'keep',
         fileNamePattern: fileNamePattern.trim() || DEFAULT_FILE_NAME_PATTERN,
-        columnMap: Object.fromEntries(
-          mapping.map((entry) => [entry.placeholder, entry.column]),
-        ),
+        columnMap: Object.fromEntries(mapping.map((entry) => [entry.placeholder, entry.column])),
       },
       {
         templateFileName: template.originalName,
@@ -1321,7 +1354,8 @@ export default function App({
     ...(selectedData?.columns ?? []).slice(0, 4).map((column) => `{{${column}}}`),
   ];
   const canOpenStep = (n: number) =>
-    !isGenerating && (n < step || (n === 2 && !!templateId) || (n === 3 && !!templateId && !!dataFileId));
+    !isGenerating &&
+    (n < step || (n === 2 && !!templateId) || (n === 3 && !!templateId && !!dataFileId));
   const reviewed = !!templateId && !!dataFileId && reviewedPair === `${dataFileId}:${templateId}`;
   const checklist = firstRunChecklist({
     hasTemplate: !!selectedTemplate,
@@ -1472,7 +1506,10 @@ export default function App({
             {sessionOnly && (
               <div className="notice notice-warn" style={{ marginBottom: 18 }}>
                 <Icon name="clock" size={15} />
-                <p>Session only is on. New saves and edits disappear on reload. Previously saved files remain until deleted.</p>
+                <p>
+                  Session only is on. New saves and edits disappear on reload. Previously saved
+                  files remain until deleted.
+                </p>
               </div>
             )}
 

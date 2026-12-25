@@ -217,7 +217,9 @@ test('reload persistence: saved template and data survive a reload', async ({ pa
   await expect(page.getByText('1 document ready · no issues found')).toBeVisible();
 });
 
-test('keyboard generation respects a disconnected column and the current filename', async ({ page }) => {
+test('keyboard generation respects a disconnected column and the current filename', async ({
+  page,
+}) => {
   await page.goto('/');
   await uploadTemplate(page, 'templates/plain-letter.docx');
   await uploadData(page, 'data/clients.csv');

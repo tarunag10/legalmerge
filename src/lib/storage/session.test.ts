@@ -7,7 +7,7 @@ function fakeSessionStorage(options: { throws?: boolean } = {}): Map<string, str
     throw new DOMException('blocked', 'SecurityError');
   };
   vi.stubGlobal('sessionStorage', {
-    getItem: (key: string) => (options.throws ? fail() : store.get(key) ?? null),
+    getItem: (key: string) => (options.throws ? fail() : (store.get(key) ?? null)),
     setItem: (key: string, value: string) => (options.throws ? fail() : void store.set(key, value)),
     removeItem: (key: string) => (options.throws ? fail() : void store.delete(key)),
   });

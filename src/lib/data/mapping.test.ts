@@ -30,9 +30,7 @@ describe('resolveMapping', () => {
       ClientName: 'Full Name',
     });
 
-    expect(mapping).toEqual([
-      { placeholder: 'ClientName', column: 'Full Name', source: 'manual' },
-    ]);
+    expect(mapping).toEqual([{ placeholder: 'ClientName', column: 'Full Name', source: 'manual' }]);
   });
 
   it('takes a manual pick with no column as unmapped', () => {
@@ -50,9 +48,10 @@ describe('resolveMapping', () => {
 
 describe('rowsForMapping', () => {
   it('copies a mapped value onto the placeholder name', () => {
-    const rows = rowsForMapping([{ 'Client Name': 'Ada' }], [
-      { placeholder: 'ClientName', column: 'Client Name', source: 'auto' },
-    ]);
+    const rows = rowsForMapping(
+      [{ 'Client Name': 'Ada' }],
+      [{ placeholder: 'ClientName', column: 'Client Name', source: 'auto' }],
+    );
 
     expect(rows[0]).toEqual({ 'Client Name': 'Ada', ClientName: 'Ada' });
   });
@@ -68,9 +67,7 @@ describe('rowsForMapping', () => {
 
   it('removes unbound values including case variants without changing the source', () => {
     const source = [{ Amount: '100', AMOUNT: '200', Other: 'x' }];
-    const rows = rowsForMapping(source, [
-      { placeholder: 'Amount', column: null, source: 'none' },
-    ]);
+    const rows = rowsForMapping(source, [{ placeholder: 'Amount', column: null, source: 'none' }]);
 
     expect(rows).toEqual([{ Other: 'x' }]);
     expect(source[0]?.Amount).toBe('100');
@@ -78,9 +75,10 @@ describe('rowsForMapping', () => {
   });
 
   it('gives an empty value when the mapped column is missing from a row', () => {
-    const rows = rowsForMapping([{ Other: 'x' }], [
-      { placeholder: 'Name', column: 'Full Name', source: 'auto' },
-    ]);
+    const rows = rowsForMapping(
+      [{ Other: 'x' }],
+      [{ placeholder: 'Name', column: 'Full Name', source: 'auto' }],
+    );
 
     expect(rows[0]).toEqual({ Other: 'x', Name: '' });
   });

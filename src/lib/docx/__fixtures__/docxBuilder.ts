@@ -67,9 +67,7 @@ export async function readPart(bytes: Uint8Array, name: string): Promise<string>
 }
 
 export function stripTags(xml: string): string {
-  return xml
-    .replace(/<w:br\s*\/>/g, '')
-    .replace(/<[^>]+>/g, '');
+  return xml.replace(/<w:br\s*\/>/g, '').replace(/<[^>]+>/g, '');
 }
 
 /** Visible text of a part, with entities decoded. */

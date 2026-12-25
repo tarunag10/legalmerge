@@ -14,29 +14,35 @@ Check four DOCX files and the separate report. Inspect Document_1.docx for “De
 
 ```ts
 type SourceRef = {
-  inputId: string
-  sheet: string | null
-  sourceRecord: number
-  sourceColumn: number
-}
+  inputId: string;
+  sheet: string | null;
+  sourceRecord: number;
+  sourceColumn: number;
+};
 type Finding = {
-  code: string
-  severity: 'info' | 'warn' | 'block'
-  recipientId?: string
-  fieldId?: string
-  part?: string
-}
+  code: string;
+  severity: 'info' | 'warn' | 'block';
+  recipientId?: string;
+  fieldId?: string;
+  part?: string;
+};
 type Projection = {
-  recipientId: string
-  outputOrdinal: number
-  sourceRecord: number
-  row: Record<string, string>
-}
+  recipientId: string;
+  outputOrdinal: number;
+  sourceRecord: number;
+  row: Record<string, string>;
+};
 type Prepared =
-  | { state: 'held', revision: string, findings: readonly Finding[] }
-  | { state: 'ready', revision: string, findings: readonly Finding[],
-      report: PreflightReport, rows: readonly Projection[], template: Uint8Array,
-      columnMap: Record<string, string | null> }
+  | { state: 'held'; revision: string; findings: readonly Finding[] }
+  | {
+      state: 'ready';
+      revision: string;
+      findings: readonly Finding[];
+      report: PreflightReport;
+      rows: readonly Projection[];
+      template: Uint8Array;
+      columnMap: Record<string, string | null>;
+    };
 ```
 
 Place the new types in src/lib/merge/prepare.ts. Import the existing PreflightReport, MissingBehaviour, DataRule, FillValues and MappingOverrides. Core input is template bytes, parsed dataset with optional source index, explicit mode, ordered selection, overrides, fills, rules, pattern, missing policy and a caller revision. Avoid browser File, UI hooks, Node paths and inline callbacks in the serialised snapshot. SourceRecord is 1-based including header and blank records. A quoted newline stays in one CSV record. SourceColumn is 1-based. Output ordinal and v1 trace row remain 1-based within the selected batch. Never join on a display name. B02 may use source-order synthetic IDs for parity only. B07 and B08 must replace them with checked references for governed use.
@@ -52,15 +58,15 @@ Place the new types in src/lib/merge/prepare.ts. Import the existing PreflightRe
 
 Treat this as a narrow implementation target, pending desktop comparison. Parse existing field code before normalisation. Preserve separate occurrence IDs as part name plus ordinal. Derive clone IDs by appending the repeat index path. Use a tokenised parser with explicit states for instruction, quoted argument and switch. Compose split instruction fragments before decoding escapes. Distinguish Word field instructions from visible bracket syntax. Never apply a field instruction embedded in a cell value.
 
-| Input instruction | Value | Expected visible text |
-| --- | --- | --- |
-| `MERGEFIELD Completion \@ "d MMMM yyyy"` | 2028-02-29 | 29 February 2028 |
-| `MERGEFIELD Completion \@ "dd/MM/yyyy"` | 2028-02-29 | 29/02/2028 |
-| `MERGEFIELD Price \# "£#,##0.00"` | 001250.50 | £1,250.50 |
-| `MERGEFIELD Price \# "#,##0.00"` | -1200.5 | -1,200.50 |
-| `MERGEFIELD Note \b "(" \f ")"` | A & B | (A & B) |
-| `MERGEFIELD Note \b "(" \f ")"` | present, empty | empty |
-| `MERGEFIELD "Client Name" \* MERGEFORMAT` | Cedar Ltd | Cedar Ltd in result-run styling |
+| Input instruction                         | Value          | Expected visible text           |
+| ----------------------------------------- | -------------- | ------------------------------- |
+| `MERGEFIELD Completion \@ "d MMMM yyyy"`  | 2028-02-29     | 29 February 2028                |
+| `MERGEFIELD Completion \@ "dd/MM/yyyy"`   | 2028-02-29     | 29/02/2028                      |
+| `MERGEFIELD Price \# "£#,##0.00"`         | 001250.50      | £1,250.50                       |
+| `MERGEFIELD Price \# "#,##0.00"`          | -1200.5        | -1,200.50                       |
+| `MERGEFIELD Note \b "(" \f ")"`           | A & B          | (A & B)                         |
+| `MERGEFIELD Note \b "(" \f ")"`           | present, empty | empty                           |
+| `MERGEFIELD "Client Name" \* MERGEFORMAT` | Cedar Ltd      | Cedar Ltd in result-run styling |
 
 Use a tagged union with ok and value or error and code. Accept ISO YYYY-MM-DD strings for date pictures only. Years 0001–9999. Leap if divisible by 4 and either indivisible by 100 or divisible by 400. Use the fixed English month list for the documented picture. Reject a timezone, time component or ambiguous date. Distinguish absent field, present empty and zero. Process missing policy before rendering. Require independent required-value checks. Accept amounts as optional minus, at least one ASCII digit, optional dot with one or two fractional digits. First profile allows 1–30 integer digits. Strip excess leading zeroes, group from the right, pad fractional digits and display zero without a negative sign. Reject exponent, separators in source, symbols, binary float conversion and excess precision. GBP pictures require a confirmed GBP context. No exchange rate, tax calculation or legal interpretation. Unknown pictures, money units or signs outside the validated subset require review.
 
@@ -78,13 +84,13 @@ Use the existing CLI reader for v1 verification. An independent external report 
 
 Open a private workspace before constructing IndexedDB or migrating legacy data. A caller must explicitly open the saved workspace. Preserve the existing Session only preference as a different feature. On startup never infer an authenticated user from an opaque browser ID. Each new store uses a versioned schema in db.ts.
 
-| Store | Key | Minimum record |
-| --- | --- | --- |
-| matters | matterId | revision, status, display label, jurisdiction, createdAt, updatedAt |
-| matterFiles | matterId, fileId, version | kind, original byte digest, protected content reference, createdAt |
-| draftRuns | matterId, runId, revision | ordered selection, prepared hash, policy ID, findings, output references |
-| reviewEvents | matterId, runId, sequence | event ID, actor reference, action, snapshot hash, reason code, instant |
-| presets | matterId, templateDigest, sourceLayoutDigest | mapping coordinates, worksheet ID, pattern, rule version |
+| Store        | Key                                          | Minimum record                                                           |
+| ------------ | -------------------------------------------- | ------------------------------------------------------------------------ |
+| matters      | matterId                                     | revision, status, display label, jurisdiction, createdAt, updatedAt      |
+| matterFiles  | matterId, fileId, version                    | kind, original byte digest, protected content reference, createdAt       |
+| draftRuns    | matterId, runId, revision                    | ordered selection, prepared hash, policy ID, findings, output references |
+| reviewEvents | matterId, runId, sequence                    | event ID, actor reference, action, snapshot hash, reason code, instant   |
+| presets      | matterId, templateDigest, sourceLayoutDigest | mapping coordinates, worksheet ID, pattern, rule version                 |
 
 Add a by-matter index to every child store. Use compound IndexedDB keys. Keep template and dataset v2 stores intact. Include explicit foreign-key checks in the transaction. Increment revision exactly once. Reject edits to closed matters. A successful reopen appends an event and invalidates stale review. Process large hashes before opening the transaction and compare the parent revision again inside it. Notify sibling tabs only of changed opaque IDs. A local event store is useful history but cannot provide tamper-proof identity.
 
@@ -96,16 +102,16 @@ The independent bundle contract in [LM-X03](../INTEROPERABILITY.md) applies to e
 
 A decision binds matter ID, run ID, input versions, exact template, ordered recipient IDs, input byte digests, effective rows, corrections and their origins, rules, policy, capture time basis, engine version, report bytes, ordered outputs and warning dispositions. Record actor and decision time separately. All time providers are injected in tests. Use UTC instants for events and explicit local calendar dates for applicability.
 
-| Current state | Request and conditions | Result |
-| --- | --- | --- |
-| Draft | Prepare with missing evidence, conflict or unknown required field | Held with all applicable reasons |
-| Draft | Checks pass, draft rendered and manifest matches | Awaiting review |
-| Held | Correct with new revision | New draft, old decision historical |
-| Awaiting review | Local user confirms without trusted identity | Acknowledged locally, controlled export disabled |
-| Awaiting review | Verified reviewer with authority, distinct where required, exact snapshot, no blocker, every warning resolved | Reviewed draft |
-| Reviewed draft | Recheck authorised actor, current version, live identity, exact output set and no cancellation | Allow this controlled file export only |
-| Any active state | Cancel, supersede, restore, source expiry or content change | Revoke existing capability, require new review |
-| Any state | Email, payment, service, filing, signature or legal acceptance | Denied |
+| Current state    | Request and conditions                                                                                        | Result                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Draft            | Prepare with missing evidence, conflict or unknown required field                                             | Held with all applicable reasons                 |
+| Draft            | Checks pass, draft rendered and manifest matches                                                              | Awaiting review                                  |
+| Held             | Correct with new revision                                                                                     | New draft, old decision historical               |
+| Awaiting review  | Local user confirms without trusted identity                                                                  | Acknowledged locally, controlled export disabled |
+| Awaiting review  | Verified reviewer with authority, distinct where required, exact snapshot, no blocker, every warning resolved | Reviewed draft                                   |
+| Reviewed draft   | Recheck authorised actor, current version, live identity, exact output set and no cancellation                | Allow this controlled file export only           |
+| Any active state | Cancel, supersede, restore, source expiry or content change                                                   | Revoke existing capability, require new review   |
+| Any state        | Email, payment, service, filing, signature or legal acceptance                                                | Denied                                           |
 
 Evaluate input validity and scope before positive decisions. Cancellation, mismatch and blockers win over an approval flag. Reject requests not listed above. Test the full transition matrix including repeated events. A reviewed draft is never evidence of completion of a legal step.
 

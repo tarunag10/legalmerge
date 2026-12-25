@@ -8,18 +8,18 @@ Create one directory for each ID in fixtures/professional/. Each directory holds
 
 Common required columns are MatterRef, RecipientId and RecipientName. Each example uses synthetic m01, r01 and Morgan Example unless a case specifies otherwise. Require every placeholder in the sentence unless explicitly optional. Render the salutation once as Dear {{RecipientName}}, and the reference on its own line. A reviewer checks the recipient against the matter instructions separately. For ordinary samples provide ready-to-display amounts and dates. Never derive an amount from another field. A body without a header check cannot pass this exercise.
 
-| ID and proposed output | Additional sample columns | Body sentence to render | Condition that must hold the batch |
-| --- | --- | --- | --- |
-| P01 property enquiry | Title=TEST001, Tenure=whole, Price=£215,000.00 | Please confirm the agreed price of {{Price}} for title {{Title}}. | Different title, part transfer on whole-title path, contrary £215,500.00 instruction |
-| P02 client report | Property=14 Sample Lane, Outstanding=planning reply | We are awaiting the {{Outstanding}} for {{Property}}. | Unsupported statement that enquiries are complete |
-| P03 completion correspondence | ProposedDate=11 January 2027, Property=14 Sample Lane | Please confirm whether {{ProposedDate}} is suitable for completion of {{Property}}. | Unverified date, instruction to confirm completion or change bank details |
-| P04 witness review | Witness=Ceri Vale, Language=Welsh | Please arrange for {{Witness}} to review the draft in {{Language}}. | Missing language, inserted signature or using hearing date as signing date |
-| P05 court application checklist | Court=Commercial Court, Application=extension request | Please confirm the applicable form and supporting evidence for the {{Application}} in the {{Court}}. | Unverified form variant, fee, hearing or filing assertion |
-| P06 evidence schedule | CaseRef=EX-001, Items=Letter A;Notice B | Evidence for {{CaseRef}} followed by individual item paragraphs using the repeat example below | Missing source ID, duplicated exhibit or out-of-case document |
-| P07 board meeting papers | Company=Oak Sample Ltd, Agenda=proposed lease | Please review the papers for {{Company}} concerning the {{Agenda}}. | Conflict information absent or conclusion that quorum exists |
-| P08 draft resolution cover | Company=Oak Sample Ltd, Topic=proposed appointment | Please review the proposed wording for {{Company}} concerning the {{Topic}}. | Unsupported statement that a resolution passed or was signed |
-| P09 commercial renewal | Supplier=Elm Example Ltd, Term=12 months | Please review the proposed term of {{Term}} for {{Supplier}}. | Competing durations, disputed authority or inserted acceptance |
-| P10 batch reconciliation | Office=North, Batch=EX-240, Reference=REF-010 | Please check reference {{Reference}} against batch {{Batch}} for {{Office}}. | Cross-office member, wrong address, duplicate receipt or unmatched output |
+| ID and proposed output          | Additional sample columns                             | Body sentence to render                                                                              | Condition that must hold the batch                                                   |
+| ------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| P01 property enquiry            | Title=TEST001, Tenure=whole, Price=£215,000.00        | Please confirm the agreed price of {{Price}} for title {{Title}}.                                    | Different title, part transfer on whole-title path, contrary £215,500.00 instruction |
+| P02 client report               | Property=14 Sample Lane, Outstanding=planning reply   | We are awaiting the {{Outstanding}} for {{Property}}.                                                | Unsupported statement that enquiries are complete                                    |
+| P03 completion correspondence   | ProposedDate=11 January 2027, Property=14 Sample Lane | Please confirm whether {{ProposedDate}} is suitable for completion of {{Property}}.                  | Unverified date, instruction to confirm completion or change bank details            |
+| P04 witness review              | Witness=Ceri Vale, Language=Welsh                     | Please arrange for {{Witness}} to review the draft in {{Language}}.                                  | Missing language, inserted signature or using hearing date as signing date           |
+| P05 court application checklist | Court=Commercial Court, Application=extension request | Please confirm the applicable form and supporting evidence for the {{Application}} in the {{Court}}. | Unverified form variant, fee, hearing or filing assertion                            |
+| P06 evidence schedule           | CaseRef=EX-001, Items=Letter A;Notice B               | Evidence for {{CaseRef}} followed by individual item paragraphs using the repeat example below       | Missing source ID, duplicated exhibit or out-of-case document                        |
+| P07 board meeting papers        | Company=Oak Sample Ltd, Agenda=proposed lease         | Please review the papers for {{Company}} concerning the {{Agenda}}.                                  | Conflict information absent or conclusion that quorum exists                         |
+| P08 draft resolution cover      | Company=Oak Sample Ltd, Topic=proposed appointment    | Please review the proposed wording for {{Company}} concerning the {{Topic}}.                         | Unsupported statement that a resolution passed or was signed                         |
+| P09 commercial renewal          | Supplier=Elm Example Ltd, Term=12 months              | Please review the proposed term of {{Term}} for {{Supplier}}.                                        | Competing durations, disputed authority or inserted acceptance                       |
+| P10 batch reconciliation        | Office=North, Batch=EX-240, Reference=REF-010         | Please check reference {{Reference}} against batch {{Batch}} for {{Office}}.                         | Cross-office member, wrong address, duplicate receipt or unmatched output            |
 
 For P06, create three separate paragraphs containing `{{#each Items}}`, `{{@index}}. {{.}}` and `{{/each}}`. Assert the two visible lines are 1. Letter A and 2. Notice B. Verify item order and one Items trace for the dot field. Use a second list in a separate regression to protect the multi-source fix.
 
@@ -32,9 +32,9 @@ m01,r01,Morgan Example,TEST001,whole,"£215,000.00"
 
 ```json
 [
-  {"kind":"required","column":"Title","level":"block"},
-  {"kind":"required","column":"Price","level":"block"},
-  {"kind":"unique","column":"RecipientId","level":"block"}
+  { "kind": "required", "column": "Title", "level": "block" },
+  { "kind": "required", "column": "Price", "level": "block" },
+  { "kind": "unique", "column": "RecipientId", "level": "block" }
 ]
 ```
 

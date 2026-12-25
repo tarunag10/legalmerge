@@ -102,7 +102,10 @@ describe('runMergeJob', () => {
         'word/document.xml': docXml(para(run(sellers + buyers))),
         'word/header1.xml': headerXml(para(run(sellers))),
       }),
-      rows: [{ Sellers: 'A; B', Buyers: 'C; D' }, { Sellers: '', Buyers: 'E' }],
+      rows: [
+        { Sellers: 'A; B', Buyers: 'C; D' },
+        { Sellers: '', Buyers: 'E' },
+      ],
       options: { columnMap: { Sellers: 'From', Buyers: 'To' } },
     });
 

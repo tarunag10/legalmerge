@@ -22,17 +22,17 @@ Replace both B01 occurrences for subsequent assignments. If a card is too large 
 
 ## Schedule and source mapping
 
-| Order | Scope and earlier reference | Dependency rule |
-| --- | --- | --- |
-| B01–B02 | Characterisation, shared preparation, first slice of LM-21 | Start B01 on a clean branch. B02 must retain existing adapters until parity is proven. |
-| B03–B05 | Word instructions, formatting and rendering, LM-11 | Parse first, then format, then integrate. Add no generic Word interpreter. |
-| B06–B10 | Package limits, mappings, recipient selection, atomic CLI and browser checks, LM-12 to LM-14 | Resolve before any unattended output. |
-| B11–B13 | Private mode, local standalone workspace, backups and accessible review, LM-PRO-01 and LM-21 | Migration and restoration are a paired deliverable. |
-| B14–B16 | Independent evaluation, evidence bundle and decision controls, LM-X02, LM-X03 and LM-PRO-02 | No controlled export until these pass. |
-| B17–B19 | Authority maintenance, pack exercises, privacy and CI, LM-PRO-03, LM-PRO-04 and LM-22 | Domain owner signs off source use. B19 can start after B01. |
-| B20–B22 | Paste, settings, offline installation and languages | Optional product tracks. Keep disabled until separately accepted. |
+| Order   | Scope and earlier reference                                                                  | Dependency rule                                                                            |
+| ------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| B01–B02 | Characterisation, shared preparation, first slice of LM-21                                   | Start B01 on a clean branch. B02 must retain existing adapters until parity is proven.     |
+| B03–B05 | Word instructions, formatting and rendering, LM-11                                           | Parse first, then format, then integrate. Add no generic Word interpreter.                 |
+| B06–B10 | Package limits, mappings, recipient selection, atomic CLI and browser checks, LM-12 to LM-14 | Resolve before any unattended output.                                                      |
+| B11–B13 | Private mode, local standalone workspace, backups and accessible review, LM-PRO-01 and LM-21 | Migration and restoration are a paired deliverable.                                        |
+| B14–B16 | Independent evaluation, evidence bundle and decision controls, LM-X02, LM-X03 and LM-PRO-02  | No controlled export until these pass.                                                     |
+| B17–B19 | Authority maintenance, pack exercises, privacy and CI, LM-PRO-03, LM-PRO-04 and LM-22        | Domain owner signs off source use. B19 can start after B01.                                |
+| B20–B22 | Paste, settings, offline installation and languages                                          | Optional product tracks. Keep disabled until separately accepted.                          |
 | B23–B27 | Adjacent repositories, jobs, API/MCP, AI evaluation and formal checks, LM-X04 through LM-X07 | Conditional private-host work. No live integrations or model calls in this public project. |
-| B28 | Pilot and evidence review | Requires the core work only. Optional tracks cannot delay or silently enter a pilot. |
+| B28     | Pilot and evidence review                                                                    | Requires the core work only. Optional tracks cannot delay or silently enter a pilot.       |
 
 ### Assigning work safely
 

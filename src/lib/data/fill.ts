@@ -104,9 +104,17 @@ export function prepareMergeRows(
   mapping: ColumnMapping[],
   values: FillValues,
 ): DatasetRow[] {
-  const source = applyFillValues(rows, mapping.filter((entry) => entry.column !== null), values);
+  const source = applyFillValues(
+    rows,
+    mapping.filter((entry) => entry.column !== null),
+    values,
+  );
   const projected = rowsForMapping(source, mapping);
-  return applyFillValues(projected, mapping.filter((entry) => entry.column === null), values);
+  return applyFillValues(
+    projected,
+    mapping.filter((entry) => entry.column === null),
+    values,
+  );
 }
 
 /** Distinct filled values in a column, for the pick list of the fill form. */

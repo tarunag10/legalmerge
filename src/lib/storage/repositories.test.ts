@@ -20,7 +20,11 @@ import {
   toStorageError,
 } from './repositories';
 
-function template(id: string, createdAt: number, bytes = new Uint8Array([1, 2, 3, 4])): StoredTemplate {
+function template(
+  id: string,
+  createdAt: number,
+  bytes = new Uint8Array([1, 2, 3, 4]),
+): StoredTemplate {
   return {
     id,
     name: `Template ${id}`,
@@ -114,7 +118,11 @@ describe('data file storage', () => {
     const saved = await listDataFiles();
 
     expect(saved.map((file) => file.id)).toEqual(['c', 'b', 'a']);
-    expect(saved[0]).toMatchObject({ name: 'Data c', rowCount: 5, columns: ['ClientName', 'CaseNumber'] });
+    expect(saved[0]).toMatchObject({
+      name: 'Data c',
+      rowCount: 5,
+      columns: ['ClientName', 'CaseNumber'],
+    });
   });
 
   it('reads the rows back in order', async () => {
@@ -223,7 +231,9 @@ describe('toStorageError', () => {
   });
 
   it('reports a blocked profile', () => {
-    expect(toStorageError(new DOMException('blocked', 'SecurityError')).code).toBe('STORAGE_BLOCKED');
+    expect(toStorageError(new DOMException('blocked', 'SecurityError')).code).toBe(
+      'STORAGE_BLOCKED',
+    );
   });
 
   it('keeps an AppError as it is', () => {

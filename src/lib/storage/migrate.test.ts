@@ -226,11 +226,14 @@ describe('migrateLocalStorageDataFiles', () => {
       ]),
     });
     // A row that cannot be cloned makes the write fail.
-    vi.stubGlobal('Blob', class {
-      constructor() {
-        throw new DOMException('full', 'QuotaExceededError');
-      }
-    });
+    vi.stubGlobal(
+      'Blob',
+      class {
+        constructor() {
+          throw new DOMException('full', 'QuotaExceededError');
+        }
+      },
+    );
 
     await expect(migrateLocalStorageDataFiles()).rejects.toMatchObject({ code: 'STORAGE_QUOTA' });
     expect(store.has(LEGACY_DATA_FILE_KEY)).toBe(true);

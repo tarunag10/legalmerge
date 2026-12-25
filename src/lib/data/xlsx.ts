@@ -10,7 +10,11 @@ import { buildDataset, type Dataset } from './dataset';
  */
 export async function parseXlsx(bytes: Uint8Array, sheetName?: string): Promise<Dataset> {
   if (!bytes || bytes.length === 0) {
-    throw new AppError('DATA_INVALID', 'That file is empty.', 'Choose an .xlsx file with data in it.');
+    throw new AppError(
+      'DATA_INVALID',
+      'That file is empty.',
+      'Choose an .xlsx file with data in it.',
+    );
   }
 
   // Every .xlsx and .xls file is a zip, so it starts with PK. SheetJS would
