@@ -9,7 +9,7 @@ in [EVALS.md](EVALS.md).
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Template file       | `.docx` only. `.doc` and PDF files are rejected with a message and the next step.                                                                                                                                          |
 | Data file           | `.csv`, `.tsv`, `.txt`, `.xlsx` and `.xlsm`. First worksheet only. Legacy `.xls` is rejected.                                                                                                                              |
-| Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected.                                                                                                                                       |
+| Package size        | 20,000 zip entries and 200 MB total uncompressed size. Larger packages are rejected. The entry count, unsafe names and declared sizes are checked first, then each entry is read through a byte budget.                    |
 | Verify ZIP          | 20,000 files and 200 MB total uncompressed size. Larger ZIPs are rejected. Report version 1.                                                                                                                               |
 | Template pack       | `template.docx`, `pack.json`, optional `sample.csv` and `README.md` only. 20,000 entries and 200 MB uncompressed. `pack.json` version 1.                                                                                   |
 | Template health     | Amber warnings for tracked changes, comments, content controls, unsupported Word MERGEFIELD fields, editing restrictions, macros and embedded objects. Warnings never block the merge.                                     |
@@ -108,7 +108,7 @@ A template pack is a ZIP that shares one tested template. It holds `template.doc
 | Rule                | Behaviour                                                                                                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | ZIP limits          | 20,000 entries and 200 MB total uncompressed size. Larger packs are rejected with `PACK_TOO_LARGE`.                                                                                              |
-| Entry names         | Only the four names above at the top level. Absolute paths, backslashes, control characters and `..` are rejected.                                                                               |
+| Entry names         | Only the four names above at the top level. Absolute paths, backslashes, control characters, `..` and a name JSZip renamed (`unsafeOriginalName`) are rejected.                                  |
 | File caps           | `pack.json` up to 64 KB, `README.md` up to 256 KB and `sample.csv` up to 5 MB.                                                                                                                   |
 | `pack.json` version | Must be `packVersion: 1`. The fields `name`, `version`, `licence`, `author`, `placeholders` and `testsRun` are required. `rules` is optional.                                                    |
 | Placeholders        | The list in `pack.json` must match the data names in `template.docx`: placeholders and block fields. Letter case and order do not matter. Closing tags, `{{.}}` and `{{@index}}` are not listed. |
@@ -126,13 +126,13 @@ code. A template holds its table through **Edit template** (and saves it with th
 a pack holds it in `pack.json` under the optional `rules` list, and the CLI reads it with
 `--rules <file.json>`.
 
-| Kind       | Pass rule                                                                                                                                      |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `required` | The trimmed value is not empty.                                                                                                                |
-| `date`     | A real calendar date in one of `YYYY-MM-DD`, `YYYY/MM/DD`, `DD/MM/YYYY`, `MM/DD/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`. Empty cells pass.           |
-| `number`   | A plain decimal number inside the inclusive `min` and `max` bounds (either optional). Empty cells pass.                                        |
-| `unique`   | No earlier row has the same trimmed value. Empty cells pass.                                                                                   |
-| `pattern`  | The trimmed value matches the regular expression as written. Empty cells pass. At most 200 characters; no repeat of a group that has a repeat. |
+| Kind       | Pass rule                                                                                                                                                              |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `required` | The trimmed value is not empty.                                                                                                                                        |
+| `date`     | A real calendar date in one of `YYYY-MM-DD`, `YYYY/MM/DD`, `DD/MM/YYYY`, `MM/DD/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`. Empty cells pass.                                   |
+| `number`   | A plain decimal number inside the inclusive `min` and `max` bounds (either optional). Empty cells pass.                                                                |
+| `unique`   | No earlier row has the same trimmed value. Empty cells pass.                                                                                                           |
+| `pattern`  | The trimmed value matches the regular expression as written. Empty cells pass. At most 200 characters; no repeat of a group that has a repeat or overlapping branches. |
 
 Rules:
 

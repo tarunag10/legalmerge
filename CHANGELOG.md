@@ -9,10 +9,34 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Pin Vitest and V8 coverage to 4.1.12 and esbuild to 0.28.2. Audit development dependencies on pull requests.
-- Honour disconnected columns and case-insensitive overrides in documents and names.
-- Use current preflight for keyboard generation and retain both mapped repeat sources in reports.
-- Apply confirmed deletion and undo to the correct stored version across session changes.
+- ZIP entry names that JSZip rewrites (`../evil.xml` becomes `evil.xml`) are now rejected as unsafe
+  path names in `.docx` uploads, template packs and `verify`, so a zip-slip entry is reported
+  rather than silently flattened. Shared checks live in `src/lib/zip.ts`.
+- `.docx`, template pack and verify ZIP reads now check the entry count and declared sizes before
+  inflating anything and read each entry through a byte budget that stops inflation when the
+  limit is reached. A file with a forged small declared size can no longer allocate over 200 MB.
+- Values with lone surrogates are cleaned and counted as `INVALID_XML_CHAR`; an invalid numeric
+  XML reference or an entity named like an Object property (`&constructor;`) no longer changes
+  the text or throws. `renderTextNode` still escapes the value.
+- Data rule `pattern`: a repeated group with overlapping branches such as `(a|aa)+` is rejected
+  as a possible ReDoS, and dates in years 0050 or 0099 are no longer shifted to 1950 or 1999 by
+  `Date.UTC` when validating `YYYY-MM-DD`.
+- A CSV column named `__proto__` or `constructor` is kept as data instead of changing the row
+  prototype (null-prototype rows in `dataset.ts` and `mapping.ts`).
+- The CLI reports a plain error when `--out` is a file, or when `--report` would overwrite a
+  generated document, instead of a raw filesystem error or a lost document.
+- The golden manifest test has an explicit timeout so `npm run test:coverage` passes reliably
+  under coverage instrumentation.
+
+### Added
+
+- `legalmerge --version` and `-v` print the app version.
+- A deterministic browser ZIP: `downloadAsZip` uses `buildDocumentsZip` (sorted names, fixed
+  1980 timestamps), so the same batch gives the same `documents.zip` bytes.
+- Golden eval pair `blocks`: `templates/blocks.docx` with `data/blocks.csv` covers `{{#if}}`,
+  `{{#unless}}` and `{{#each}}` (with `{{.}}` and `{{@index}}`) in the deterministic manifest.
+- Contributor Covenant `CODE_OF_CONDUCT.md`; `.github/dependabot.yml`; pull request template; bug
+  report and feature request issue forms; `.editorconfig`; `AGENTS.md` guide for coding agents.
 
 ### Changed
 
