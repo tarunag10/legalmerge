@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
+import { declareZipSize, renameZipEntry } from '../__fixtures__/zipBytes';
 import { buildDocx, docXml, para, run } from '../docx/__fixtures__/docxBuilder';
 import { AppError } from '../errors';
 import { buildSampleTemplate } from '../sample/project';
@@ -243,6 +244,11 @@ describe('readTemplatePack checks', () => {
     );
   });
 
+  it('rejects a pack whose declared size is over the limit', async () => {
+    const zip = declareZipSize(await packZip(), 200 * 1024 * 1024 + 1);
+    await expectPackError(readTemplatePack(zip), 'PACK_TOO_LARGE', 'too large');
+  });
+
   it('rejects unexpected files, unsafe paths and plain directory entries are ignored', async () => {
     await expectPackError(
       readTemplatePack(await packZip({ 'notes.txt': 'hello' })),
@@ -251,6 +257,20 @@ describe('readTemplatePack checks', () => {
     );
     await expectPackError(
       readTemplatePack(await packZip({ '..\\evil.txt': 'evil' })),
+      'PACK_INVALID',
+      'unsafe entry name',
+    );
+    await expectPackError(
+      readTemplatePack(
+        renameZipEntry(
+          await makeZip({
+            'aa/pack.json': manifestJson(),
+            'template.docx': await buildSampleTemplate(),
+          }),
+          'aa/pack.json',
+          '../pack.json',
+        ),
+      ),
       'PACK_INVALID',
       'unsafe entry name',
     );

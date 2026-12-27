@@ -4,7 +4,13 @@ import { inspectTemplate } from '../docx/validate';
 import { AppError } from '../errors';
 import { sanitizeFileNamePart } from '../merge/naming';
 import { describeRule, validateDataRules, type DataRule } from '../rules/rules';
-import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, isUnsafeZipPath } from '../zip';
+import {
+  MAX_ZIP_BYTES,
+  MAX_ZIP_ENTRIES,
+  declaredEntrySize,
+  hasUnsafeZipName,
+  readZipEntry,
+} from '../zip';
 
 export const PACK_FORMAT_VERSION = 1;
 export const PACK_MANIFEST_NAME = 'pack.json';
@@ -290,11 +296,13 @@ export async function readTemplatePack(zipBytes: Uint8Array): Promise<TemplatePa
 
   const entries = new Map<string, Uint8Array>();
   let total = 0;
+  let declaredTotal = 0;
+
   for (const name of names) {
     const entry = zip.files[name];
     if (!entry || entry.dir) continue;
 
-    if (isUnsafeZipPath(name)) {
+    if (hasUnsafeZipName(name, entry)) {
       throw new AppError(
         'PACK_INVALID',
         `The pack has an unsafe entry name: "${name}".`,
@@ -309,15 +317,36 @@ export async function readTemplatePack(zipBytes: Uint8Array): Promise<TemplatePa
       );
     }
 
-    const data = await entry.async('uint8array');
-    total += data.length;
-    if (total > PACK_MAX_TOTAL_BYTES) {
+    const declared = declaredEntrySize(entry);
+    if (declared !== null) {
+      declaredTotal += declared;
+      if (declaredTotal > PACK_MAX_TOTAL_BYTES) {
+        throw new AppError(
+          'PACK_TOO_LARGE',
+          'The pack is too large to open. Keep it under 200 MB.',
+          'Use a smaller template.',
+        );
+      }
+    }
+
+    let data: Uint8Array | null;
+    try {
+      data = await readZipEntry(entry, PACK_MAX_TOTAL_BYTES - total);
+    } catch {
+      throw new AppError(
+        'PACK_INVALID',
+        'That file is not a ZIP template pack.',
+        'Choose a .zip file made with Export pack.',
+      );
+    }
+    if (data === null) {
       throw new AppError(
         'PACK_TOO_LARGE',
         'The pack is too large to open. Keep it under 200 MB.',
         'Use a smaller template.',
       );
     }
+    total += data.length;
     entries.set(name, data);
   }
 
