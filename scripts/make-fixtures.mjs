@@ -229,6 +229,17 @@ await writeDocx(join(TEMPLATES, 'long-40-pages.docx'), {
   'word/document.xml': documentXml(longPages.join('')),
 });
 
+const blocksTemplate =
+  para(run('Dear {{ClientName}},')) +
+  para(run('{{#if Reference}}Reference: {{Reference}}{{/if}}')) +
+  para(run('{{#unless Hidden}}Shown text{{/unless}}')) +
+  para(run('{{#each Items}}Item: {{.}} ({{@index}}){{/each}}')) +
+  para(run('Amount: {{Amount}}'));
+
+await writeDocx(join(TEMPLATES, 'blocks.docx'), {
+  'word/document.xml': documentXml(blocksTemplate),
+});
+
 // ---------------------------------------------------------------------------
 // Invalid templates
 // ---------------------------------------------------------------------------
@@ -353,6 +364,17 @@ writeText(
 );
 
 writeText(join(DATA, 'empty-header.csv'), ',,,\nAda,1,2,3\n');
+
+writeText(
+  join(DATA, 'blocks.csv'),
+  [
+    'ClientName,Reference,Hidden,Items,Amount',
+    'Priya Shah,PS-2026-014,no,"First; Second; Third","$10.00"',
+    'Zoë Martin,,false,Only,"$20.00"',
+    'Daniel Okafor,DO-2026-007,true,,"$30.00"',
+    '',
+  ].join('\n'),
+);
 
 // Excel workbook with real date and currency formats.
 const book = XLSX.utils.book_new();

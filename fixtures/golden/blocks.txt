@@ -1,0 +1,19 @@
+--- 01 Priya Shah_1.docx ---
+Dear Priya Shah,
+Reference: PS-2026-014
+Shown text
+Item: First (1)Item: Second (2)Item: Third (3)
+Amount: $10.00
+
+--- 02 Zoë Martin_2.docx ---
+Dear Zoë Martin,
+
+Shown text
+Item: Only (1)
+Amount: $20.00
+
+--- 03 Daniel Okafor_3.docx ---
+Dear Daniel Okafor,
+Reference: DO-2026-007
+
+Amount: $30.00

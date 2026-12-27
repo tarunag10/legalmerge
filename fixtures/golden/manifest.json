@@ -3,6 +3,10 @@
   "algorithmVersion": 2,
   "generator": "npm run golden:update",
   "fixtures": {
+    "templates/blocks.docx": {
+      "sha256": "ef9d722816cf2b9a12b3b3d49570fc41108a6c143129ae6178888dcd5522718c",
+      "bytes": 1054
+    },
     "templates/header-footer-case.docx": {
       "sha256": "3ddfd200ee99420e1c2ac1ac6b094ea826ca3072432a0fa8a4980eb5e8f6d831",
       "bytes": 1975
@@ -50,6 +54,10 @@
     "templates/tracked-changes.docx": {
       "sha256": "975c2f907d0eb26082022defd25b99d0f2675c5298c863410f48d41d0227cc8f",
       "bytes": 1076
+    },
+    "data/blocks.csv": {
+      "sha256": "4886dc967a0e5b57d17e103c4c92d2f9967f559edd36f23cc3e4d9e5828dc22a",
+      "bytes": 173
     },
     "data/bom.csv": {
       "sha256": "ace6160b30ceec1b28e269314a2b1be25e057d526e9792b4dd384416e9e2ca95",
@@ -238,6 +246,37 @@
         }
       ],
       "textSnapshot": "golden/text-box.txt"
+    },
+    {
+      "name": "blocks",
+      "template": "templates/blocks.docx",
+      "templateSha256": "ef9d722816cf2b9a12b3b3d49570fc41108a6c143129ae6178888dcd5522718c",
+      "data": "data/blocks.csv",
+      "dataSha256": "4886dc967a0e5b57d17e103c4c92d2f9967f559edd36f23cc3e4d9e5828dc22a",
+      "datasetRowsSha256": "b81c3bf5c793c74144e35dd1e8cc61351f890cd4530b5eca8324a2a41f6d4c8a",
+      "options": {
+        "missing": "keep",
+        "fileNamePattern": "{{ClientName}}_{{Index}}"
+      },
+      "rowCount": 3,
+      "documentCount": 3,
+      "issueCounts": {},
+      "unresolvedPlaceholders": [],
+      "outputs": [
+        {
+          "fileName": "Priya Shah_1.docx",
+          "sha256": "a488793e6d5d23093dbd329d6c5529033bca38d2418981e7b14cba1fc5645a66"
+        },
+        {
+          "fileName": "Zoë Martin_2.docx",
+          "sha256": "e636f1916c728f5742c62220a6104a4cb7a7c7c10df4baadecdb28fc954e581c"
+        },
+        {
+          "fileName": "Daniel Okafor_3.docx",
+          "sha256": "f279b56b249ddfcffb78875d99887e88e2198da3d37303b522d843d5e578fa16"
+        }
+      ],
+      "textSnapshot": "golden/blocks.txt"
     },
     {
       "name": "split-placeholder",
