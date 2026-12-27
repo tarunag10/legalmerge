@@ -76,20 +76,21 @@ deterministic: the same source gives the same bytes.
 
 Templates in `fixtures/templates/`:
 
-| File                       | Purpose                                                           |
-| -------------------------- | ----------------------------------------------------------------- |
-| `plain-letter.docx`        | Body text with five placeholders.                                 |
-| `header-footer-case.docx`  | Placeholders in the header and the footer.                        |
-| `table.docx`               | Placeholders inside table cells.                                  |
-| `text-box.docx`            | Placeholders inside a text box (`w:txbxContent`).                 |
-| `split-placeholder.docx`   | Word splits `{{ClientName}}` and `{{Reference}}` across runs.     |
-| `tracked-changes.docx`     | Inserted text (`w:ins`) is merged; deleted text (`w:del`) is not. |
-| `rtl.docx`                 | Right-to-left paragraph and run markup (`w:bidi`, `w:rtl`).       |
-| `long-40-pages.docx`       | 39 page breaks, with placeholders at the start and the end.       |
-| `invalid/corrupt.docx`     | Random bytes, not a zip.                                          |
-| `invalid/renamed-doc.docx` | An old `.doc` file renamed to `.docx`.                            |
-| `invalid/empty.docx`       | Zero-byte file.                                                   |
-| `invalid/zip-bomb.docx`    | 20,001 zip entries, over the 20,000-entry limit.                  |
+| File                       | Purpose                                                               |
+| -------------------------- | --------------------------------------------------------------------- |
+| `plain-letter.docx`        | Body text with five placeholders.                                     |
+| `header-footer-case.docx`  | Placeholders in the header and the footer.                            |
+| `table.docx`               | Placeholders inside table cells.                                      |
+| `text-box.docx`            | Placeholders inside a text box (`w:txbxContent`).                     |
+| `blocks.docx`              | `{{#if}}`, `{{#unless}}` and `{{#each}}` with `{{.}}` / `{{@index}}`. |
+| `split-placeholder.docx`   | Word splits `{{ClientName}}` and `{{Reference}}` across runs.         |
+| `tracked-changes.docx`     | Inserted text (`w:ins`) is merged; deleted text (`w:del`) is not.     |
+| `rtl.docx`                 | Right-to-left paragraph and run markup (`w:bidi`, `w:rtl`).           |
+| `long-40-pages.docx`       | 39 page breaks, with placeholders at the start and the end.           |
+| `invalid/corrupt.docx`     | Random bytes, not a zip.                                              |
+| `invalid/renamed-doc.docx` | An old `.doc` file renamed to `.docx`.                                |
+| `invalid/empty.docx`       | Zero-byte file.                                                       |
+| `invalid/zip-bomb.docx`    | 20,001 zip entries, over the 20,000-entry limit.                      |
 
 Data files in `fixtures/data/`:
 
@@ -106,6 +107,7 @@ Data files in `fixtures/data/`:
 | `missing-column.csv`    | No `Reference`, `Date` or `Amount` column.                  |
 | `empty-header.csv`      | The first row has no column names.                          |
 | `dates-currency.xlsx`   | Excel date and currency cells with number formats.          |
+| `blocks.csv`            | Values for the `blocks.docx` golden pair (if/unless/each).  |
 
 `npm run fixtures:build` rewrites the corpus. Run it only when you mean to change a fixture.
 Then run `npm run golden:update` and review the diff.
@@ -195,6 +197,9 @@ Exit codes: `0` on success, including a run with unresolved placeholders when `-
 set. `1` on a usage error, a bad input, a blocked preflight check, `--missing error` with a missing
 column, or `--strict` with unresolved placeholders. Errors go to standard error and show the
 error message plus the suggested next step.
+
+`legalmerge --version` (or `-v`) prints the app version and exits 0. `legalmerge --help` prints
+the usage text.
 
 The CLI is deterministic. Entry order and zip timestamps are fixed, output files are sorted, and
 `generatedAt` is `null`. Two runs with the same template, data, and options give byte-identical
@@ -411,13 +416,13 @@ rejected with `RULE_INVALID` (or `PACK_INVALID` inside `pack.json`) when a field
 ]
 ```
 
-| Kind       | Fields                          | Pass rule                                                                                                                                                                                                                      |
-| ---------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `required` | `column`, `level`               | The trimmed value is not empty.                                                                                                                                                                                                |
-| `date`     | `column`, `level`, `format`     | The trimmed value is a real calendar date in one of: `YYYY-MM-DD`, `YYYY/MM/DD`, `DD/MM/YYYY`, `MM/DD/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`. Empty cells pass.                                                                     |
-| `number`   | `column`, `level`, `min`, `max` | The trimmed value is a plain decimal number (no thousands separators or exponent) inside the inclusive bounds. `min` and `max` are optional. Empty cells pass.                                                                 |
-| `unique`   | `column`, `level`               | No earlier row has the same trimmed value. Empty cells pass.                                                                                                                                                                   |
-| `pattern`  | `column`, `level`, `pattern`    | The trimmed value matches the regular expression as written. Use `^` and `$` for the whole value. Empty cells pass. The pattern is at most 200 characters and must not repeat a group that already has a repeat, like `(a+)+`. |
+| Kind       | Fields                          | Pass rule                                                                                                                                                                                                                                                        |
+| ---------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `required` | `column`, `level`               | The trimmed value is not empty.                                                                                                                                                                                                                                  |
+| `date`     | `column`, `level`, `format`     | The trimmed value is a real calendar date in one of: `YYYY-MM-DD`, `YYYY/MM/DD`, `DD/MM/YYYY`, `MM/DD/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`. Empty cells pass.                                                                                                       |
+| `number`   | `column`, `level`, `min`, `max` | The trimmed value is a plain decimal number (no thousands separators or exponent) inside the inclusive bounds. `min` and `max` are optional. Empty cells pass.                                                                                                   |
+| `unique`   | `column`, `level`               | No earlier row has the same trimmed value. Empty cells pass.                                                                                                                                                                                                     |
+| `pattern`  | `column`, `level`, `pattern`    | The trimmed value matches the regular expression as written. Use `^` and `$` for the whole value. Empty cells pass. The pattern is at most 200 characters and must not repeat a group that already has a repeat, like `(a+)+`, or overlapping branches, like `(a | aa)+`. |
 
 `level` is `warn` (default) or `block`. A failed `warn` rule is an amber preflight warning and
 the merge can go ahead. A failed `block` rule is red and stops the merge in the app and in the

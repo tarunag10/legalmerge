@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openDocx, readPart } from '../../../src/lib/docx/package';
 import { extractText } from '../../../src/lib/docx/text';
 import { buildSampleTemplate, SAMPLE_ROWS } from '../../../src/lib/sample/project';
+import { APP_VERSION } from '../../../src/lib/version';
 import { runCli } from './run';
 
 async function run(args: string[]): Promise<{ code: number; out: string; err: string }> {
@@ -54,6 +55,17 @@ describe('legalmerge CLI', () => {
     expect(result.code).toBe(1);
     expect(result.err).toContain('Missing --out');
     expect(result.err).toContain('Usage:');
+  });
+
+  it('prints the version for --version and -v', async () => {
+    const byFlag = await run(['--version']);
+    expect(byFlag.code).toBe(0);
+    expect(byFlag.out).toBe(APP_VERSION);
+    expect(byFlag.out).toMatch(/^\d+\.\d+\.\d+/);
+
+    const byShorthand = await run(['-v']);
+    expect(byShorthand.code).toBe(0);
+    expect(byShorthand.out).toBe(APP_VERSION);
   });
 
   it('merges three rows, writes the documents and the default report', async () => {
@@ -452,6 +464,41 @@ describe('legalmerge CLI', () => {
     const badJson = await run(['verify', '--report', badJsonPath, '--zip', zipPath]);
     expect(badJson.code).toBe(1);
     expect(badJson.err).toContain('The report is not valid JSON');
+  });
+
+  it('rejects --out that is a file and a report path that would overwrite a document', async () => {
+    const outFile = join(dir, 'out-file');
+    await writeFile(outFile, 'not a folder');
+    const asFile = await run([
+      'merge',
+      '--template',
+      templatePath,
+      '--data',
+      dataPath,
+      '--out',
+      outFile,
+    ]);
+    expect(asFile.code).toBe(1);
+    expect(asFile.err).toContain('--out is a file, not a folder');
+    expect(await readFile(outFile, 'utf8')).toBe('not a folder');
+
+    const outDir = join(dir, 'out-report-clash');
+    const clash = await run([
+      'merge',
+      '--template',
+      templatePath,
+      '--data',
+      dataPath,
+      '--out',
+      outDir,
+      '--pattern',
+      '{{ClientName}}_{{Index}}',
+      '--report',
+      join(outDir, 'Priya Shah_1.docx'),
+    ]);
+    expect(clash.code).toBe(1);
+    expect(clash.err).toContain('would overwrite the document "Priya Shah_1.docx"');
+    expect(await readdir(outDir).catch(() => [])).toEqual([]);
   });
 
   it('rejects a file that is not there', async () => {

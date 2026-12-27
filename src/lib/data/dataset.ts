@@ -53,7 +53,9 @@ export function buildDataset(matrix: unknown[][]): Dataset {
   const rows: DatasetRow[] = [];
   for (let i = 1; i < matrix.length; i += 1) {
     const cells = matrix[i] ?? [];
-    const row: DatasetRow = {};
+    // A null-prototype object keeps a column called `__proto__` or
+    // `constructor` as ordinary data instead of changing the row's prototype.
+    const row: DatasetRow = Object.create(null) as DatasetRow;
     let filled = false;
 
     indexes.forEach((index, position) => {

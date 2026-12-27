@@ -53,6 +53,12 @@ const PAIRS: PairSpec[] = [
     options: { missing: 'keep', fileNamePattern: '{{ClientName}}_{{Index}}' },
   },
   {
+    name: 'blocks',
+    template: 'templates/blocks.docx',
+    data: 'data/blocks.csv',
+    options: { missing: 'keep', fileNamePattern: '{{ClientName}}_{{Index}}' },
+  },
+  {
     name: 'split-placeholder',
     template: 'templates/split-placeholder.docx',
     data: 'data/clients.csv',
@@ -225,42 +231,48 @@ async function buildGolden() {
 }
 
 describe('golden fixtures', () => {
-  it('matches fixtures/golden/manifest.json and the text snapshots', async () => {
-    const { manifest, snapshots } = await buildGolden();
+  it(
+    'matches fixtures/golden/manifest.json and the text snapshots',
+    async () => {
+      const { manifest, snapshots } = await buildGolden();
 
-    if (UPDATE) {
-      mkdirSync(GOLDEN_DIR, { recursive: true });
-      for (const [name, text] of snapshots) {
-        writeFileSync(join(FIXTURES, name), text, 'utf8');
+      if (UPDATE) {
+        mkdirSync(GOLDEN_DIR, { recursive: true });
+        for (const [name, text] of snapshots) {
+          writeFileSync(join(FIXTURES, name), text, 'utf8');
+        }
+        writeFileSync(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+        return;
       }
-      writeFileSync(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-      return;
-    }
 
-    expect(
-      existsSync(MANIFEST_PATH),
-      'Missing fixtures/golden/manifest.json. Run npm run golden:update and review the diff.',
-    ).toBe(true);
+      expect(
+        existsSync(MANIFEST_PATH),
+        'Missing fixtures/golden/manifest.json. Run npm run golden:update and review the diff.',
+      ).toBe(true);
 
-    const savedText = readFileSync(MANIFEST_PATH, 'utf8');
-    const expectedText = `${JSON.stringify(manifest, null, 2)}\n`;
-    expect(
-      savedText,
-      'Golden manifest changed. Run npm run golden:update and review the diff.',
-    ).toBe(expectedText);
+      const savedText = readFileSync(MANIFEST_PATH, 'utf8');
+      const expectedText = `${JSON.stringify(manifest, null, 2)}\n`;
+      expect(
+        savedText,
+        'Golden manifest changed. Run npm run golden:update and review the diff.',
+      ).toBe(expectedText);
 
-    for (const [name, text] of snapshots) {
-      const path = join(FIXTURES, name);
-      expect(existsSync(path), `Missing snapshot ${name}. Run npm run golden:update.`).toBe(true);
-      expect(readFileSync(path, 'utf8'), `Snapshot ${name} differs.`).toBe(text);
-    }
+      for (const [name, text] of snapshots) {
+        const path = join(FIXTURES, name);
+        expect(existsSync(path), `Missing snapshot ${name}. Run npm run golden:update.`).toBe(true);
+        expect(readFileSync(path, 'utf8'), `Snapshot ${name} differs.`).toBe(text);
+      }
 
-    const goldenFiles = readdirSync(GOLDEN_DIR)
-      .filter((name) => name !== 'manifest.json')
-      .map((name) => `golden/${name}`)
-      .sort();
-    expect(goldenFiles, 'Unexpected file in fixtures/golden.').toEqual(
-      [...snapshots.keys()].sort(),
-    );
-  });
+      const goldenFiles = readdirSync(GOLDEN_DIR)
+        .filter((name) => name !== 'manifest.json')
+        .map((name) => `golden/${name}`)
+        .sort();
+      expect(goldenFiles, 'Unexpected file in fixtures/golden.').toEqual(
+        [...snapshots.keys()].sort(),
+      );
+    },
+    // This pair rebuilds the whole corpus, including the 500-row batch. Under
+    // coverage instrumentation it runs past the 5 second default.
+    60_000,
+  );
 });

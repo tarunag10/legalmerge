@@ -17,6 +17,7 @@ npm run dev
 Run the checks that match your change. The full gate is:
 
 ```bash
+npm run format:check
 npm run typecheck
 npm run lint
 npm run test:coverage

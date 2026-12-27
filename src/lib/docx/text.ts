@@ -55,26 +55,43 @@ export function parseRuns(xml: string): { nodes: XmlTextNode[]; projection: stri
   return { nodes, projection: chunks.join('') };
 }
 
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-};
+const NAMED_ENTITIES = new Map<string, string>([
+  ['amp', '&'],
+  ['lt', '<'],
+  ['gt', '>'],
+  ['quot', '"'],
+  ['apos', "'"],
+]);
+
+/**
+ * True for a code point XML 1.0 allows in a document. Surrogates, NUL and
+ * out-of-range values are not valid, even as a numeric reference.
+ */
+export function isXmlCodePoint(code: number): boolean {
+  return (
+    code === 0x9 ||
+    code === 0xa ||
+    code === 0xd ||
+    (code >= 0x20 && code <= 0xd7ff) ||
+    (code >= 0xe000 && code <= 0xfffd) ||
+    (code >= 0x10000 && code <= 0x10ffff)
+  );
+}
 
 export function decodeXmlText(value: string): string {
   if (!value.includes('&')) return value;
   return value.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, body: string) => {
+    let code: number;
     if (body.startsWith('#x') || body.startsWith('#X')) {
-      const code = Number.parseInt(body.slice(2), 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+      code = Number.parseInt(body.slice(2), 16);
+    } else if (body.startsWith('#')) {
+      code = Number.parseInt(body.slice(1), 10);
+    } else {
+      // A Map keeps `&constructor;` and `&toString;` from reading Object.prototype.
+      return NAMED_ENTITIES.get(body) ?? whole;
     }
-    if (body.startsWith('#')) {
-      const code = Number.parseInt(body.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
-    }
-    return NAMED_ENTITIES[body] ?? whole;
+    // Invalid references stay as written: a hostile file must not throw here.
+    return isXmlCodePoint(code) ? String.fromCodePoint(code) : whole;
   });
 }
 
@@ -91,11 +108,53 @@ export function escapeXmlText(value: string): string {
 // eslint-disable-next-line no-control-regex
 const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 
+/**
+ * A lone surrogate cannot be encoded as UTF-8 or written into an XML part. A
+ * JS string only holds one as an unpaired code unit, so they are dropped here
+ * along with the control characters. A valid pair is left alone.
+ */
+function countLoneSurrogates(value: string): number {
+  let count = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        index += 1;
+      } else {
+        count += 1;
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function stripLoneSurrogates(value: string): string {
+  let out = '';
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += value[index]! + value[index + 1]!;
+        index += 1;
+      }
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) continue;
+    out += value[index]!;
+  }
+  return out;
+}
+
 export function sanitizeValue(value: string): { text: string; removed: number } {
   const found = value.match(INVALID_XML_CHARS);
+  const surrogates = countLoneSurrogates(value);
   return {
-    text: value.replace(INVALID_XML_CHARS, ''),
-    removed: found ? found.length : 0,
+    text: stripLoneSurrogates(value.replace(INVALID_XML_CHARS, '')),
+    removed: (found ? found.length : 0) + surrogates,
   };
 }
 

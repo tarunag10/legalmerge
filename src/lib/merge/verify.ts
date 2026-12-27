@@ -1,5 +1,12 @@
 import JSZip from 'jszip';
-import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, isUnsafeZipPath } from '../zip';
+import {
+  MAX_ZIP_BYTES,
+  MAX_ZIP_ENTRIES,
+  declaredEntrySize,
+  hasUnsafeZipName,
+  isUnsafeZipPath,
+  readZipEntry,
+} from '../zip';
 import { computeReportDigest, REPORT_FILE_NAME, sha256Hex } from './report';
 
 export const VERIFY_MAX_ZIP_ENTRIES = MAX_ZIP_ENTRIES;
@@ -129,13 +136,14 @@ export async function verifyReportAndZip(
   const zipNames = Object.keys(zip.files);
   const files = new Map<string, Uint8Array>();
   let total = 0;
+  let declaredTotal = 0;
   for (const name of zipNames) {
     const entry = zip.files[name];
     if (!entry || entry.dir) continue;
-    if (isUnsafeZipPath(name)) {
+    if (hasUnsafeZipName(name, entry)) {
       problems.push({
         code: 'ZIP_INVALID',
-        detail: `The ZIP has an unsafe entry name: "${name}".`,
+        detail: `The ZIP has an unsafe entry name: "${entry.unsafeOriginalName ?? name}".`,
       });
       return { ok: false, checked: 0, reportDigest, problems };
     }
@@ -146,15 +154,32 @@ export async function verifyReportAndZip(
       });
       return { ok: false, checked: 0, reportDigest, problems };
     }
-    const data = await entry.async('uint8array');
-    total += data.length;
-    if (total > VERIFY_MAX_ZIP_BYTES) {
+    const declared = declaredEntrySize(entry);
+    if (declared !== null) {
+      declaredTotal += declared;
+      if (declaredTotal > VERIFY_MAX_ZIP_BYTES) {
+        problems.push({
+          code: 'ZIP_TOO_LARGE',
+          detail: 'The ZIP is too large to check. Keep it under 200 MB.',
+        });
+        return { ok: false, checked: 0, reportDigest, problems };
+      }
+    }
+    let data: Uint8Array | null;
+    try {
+      data = await readZipEntry(entry, VERIFY_MAX_ZIP_BYTES - total);
+    } catch {
+      problems.push({ code: 'ZIP_INVALID', detail: 'The ZIP file cannot be read.' });
+      return { ok: false, checked: 0, reportDigest, problems };
+    }
+    if (data === null) {
       problems.push({
         code: 'ZIP_TOO_LARGE',
         detail: 'The ZIP is too large to check. Keep it under 200 MB.',
       });
       return { ok: false, checked: 0, reportDigest, problems };
     }
+    total += data.length;
     files.set(name, data);
   }
 

@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
+import { declareZipSize } from '../__fixtures__/zipBytes';
 import { buildMergeReport, sha256Hex } from './report';
 import { verifyReportAndZip } from './verify';
 
@@ -142,6 +143,14 @@ describe('verifyReportAndZip', () => {
     expect(unsafe.problems[0]?.code).toBe('REPORT_INVALID');
   });
 
+  it('rejects a ZIP whose declared size is over the limit', async () => {
+    const report = await makeReport(docs);
+    const tooLarge = declareZipSize(await makeZip(docs), 200 * 1024 * 1024 + 1);
+    const result = await verifyReportAndZip(report, tooLarge);
+    expect(result.ok).toBe(false);
+    expect(result.problems[0]?.code).toBe('ZIP_TOO_LARGE');
+  });
+
   it('rejects a file that is not a ZIP and a ZIP with an unsafe path', async () => {
     const report = await makeReport(docs);
     const notZip = await verifyReportAndZip(report, bytes('not a zip'));
@@ -156,12 +165,15 @@ describe('verifyReportAndZip', () => {
     expect(unsafeZip.problems[0]?.code).toBe('ZIP_INVALID');
     expect(unsafeZip.problems[0]?.detail).toContain('..\\evil.docx');
 
-    // JSZip turns a forward `..` path into a plain name. It still fails as an extra file.
+    // JSZip turns a forward `..` path into a plain name and keeps the original
+    // in `unsafeOriginalName`. It must still be refused as an unsafe path, not
+    // just as an extra file.
     const flattenedZip = await verifyReportAndZip(
       report,
       await makeZip({ ...docs, '../evil.docx': 'evil' }),
     );
     expect(flattenedZip.ok).toBe(false);
-    expect(flattenedZip.problems.map((problem) => problem.code)).toEqual(['FILE_EXTRA']);
+    expect(flattenedZip.problems.map((problem) => problem.code)).toEqual(['ZIP_INVALID']);
+    expect(flattenedZip.problems[0]?.detail).toContain('../evil.docx');
   });
 });

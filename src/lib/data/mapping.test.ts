@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildDataset } from './dataset';
 import { columnKey, resolveMapping, rowsForMapping } from './mapping';
 
 describe('columnKey', () => {
@@ -81,5 +82,21 @@ describe('rowsForMapping', () => {
     );
 
     expect(rows[0]).toEqual({ Other: 'x', Name: '' });
+  });
+
+  it('keeps a __proto__ column as data on the copy', () => {
+    const source = buildDataset([
+      ['__proto__', 'Name'],
+      ['x', 'Ada'],
+    ]);
+    const rows = rowsForMapping(source.rows, [
+      { placeholder: 'ClientName', column: 'Name', source: 'auto' },
+    ]);
+
+    const row = rows[0]!;
+    expect(row['__proto__']).toBe('x');
+    expect(row.ClientName).toBe('Ada');
+    expect(Object.getPrototypeOf(row)).toBeNull();
+    expect(source.rows[0]!['__proto__']).toBe('x');
   });
 });

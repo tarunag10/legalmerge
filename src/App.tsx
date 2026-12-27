@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
-import JSZip from 'jszip';
 import { Dialog } from './components/Dialog';
 import { toUserMessage } from './lib/errors';
 import { themeToggleLabel, type ResolvedTheme, type ThemePreference } from './lib/theme';
@@ -8,6 +7,7 @@ import type { MergeIssue } from './lib/docx/merge';
 import { DEFAULT_FILE_NAME_PATTERN, MergeCancelled } from './lib/merge/engine';
 import { startMerge } from './lib/merge/client';
 import { REPORT_FILE_NAME, type MergeReport } from './lib/merge/report';
+import { buildDocumentsZip } from './lib/merge/zip';
 import {
   blockReason,
   buildPreflightReport,
@@ -1368,11 +1368,10 @@ export default function App({
   const downloadAsZip = async () => {
     setIsDownloading(true);
     try {
-      const zip = new JSZip();
-      docs.forEach((d) => {
-        zip.file(d.fileName, new Uint8Array(d.bytes));
-      });
-      const blob = await zip.generateAsync({ type: 'blob' });
+      const bytes = await buildDocumentsZip(
+        docs.map((d) => ({ fileName: d.fileName, bytes: new Uint8Array(d.bytes) })),
+      );
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'application/zip' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
