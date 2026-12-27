@@ -57,4 +57,19 @@ describe('buildDataset', () => {
       expect((error as AppError).code).toBe('DATA_NO_ROWS');
     }
   });
+
+  it('keeps a column called __proto__ or constructor as ordinary data', () => {
+    const data = buildDataset([
+      ['__proto__', 'constructor', 'Name'],
+      ['x', 'y', 'Ada'],
+    ]);
+
+    expect(data.columns).toEqual(['__proto__', 'constructor', 'Name']);
+    const row = data.rows[0]!;
+    expect(Object.keys(row).sort()).toEqual(['Name', '__proto__', 'constructor']);
+    expect(row['__proto__']).toBe('x');
+    expect(row['constructor']).toBe('y');
+    expect(Object.getPrototypeOf(row)).toBeNull();
+    expect(({} as { polluted?: unknown }).polluted).toBeUndefined();
+  });
 });

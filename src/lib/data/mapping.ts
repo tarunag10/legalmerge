@@ -69,7 +69,8 @@ export function rowsForMapping(rows: DatasetRow[], mapping: ColumnMapping[]): Da
   );
 
   return rows.map((row) => {
-    const next: DatasetRow = { ...row };
+    // A null prototype keeps a column named `__proto__` as data.
+    const next: DatasetRow = Object.assign(Object.create(null) as DatasetRow, row);
     if (excluded.size) {
       for (const key of Object.keys(next)) {
         if (excluded.has(key.trim().toLowerCase())) delete next[key];

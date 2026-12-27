@@ -104,11 +104,100 @@ function hasDisallowedControl(value: string): boolean {
   return false;
 }
 
-/** True when a pattern has a quantified group with a quantifier inside it, like `(a+)+`. */
+/**
+ * True when a pattern can backtrack catastrophically: a quantified group with a
+ * quantifier inside it, like `(a+)+`, or a quantified group whose branches can
+ * match the same text, like `(a|aa)+`. Both are the common ReDoS shapes and
+ * match a data pattern that checks one short cell, so the rule table rejects
+ * them when it is read.
+ */
 function hasNestedQuantifier(pattern: string): boolean {
-  return /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+(?:,\d*)?\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+(?:,\d*)?\})/.test(
-    pattern,
-  );
+  const groupWithQuantifier =
+    /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+(?:,\d*)?\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+(?:,\d*)?\})/;
+  if (groupWithQuantifier.test(pattern)) return true;
+
+  // Walk each quantified group and look at its top-level branches.
+  for (let index = 0; index < pattern.length; index += 1) {
+    if (pattern[index] !== '(') continue;
+    let depth = 0;
+    let end = -1;
+    for (let cursor = index; cursor < pattern.length; cursor += 1) {
+      const char = pattern[cursor];
+      if (char === '\\') {
+        cursor += 1;
+        continue;
+      }
+      if (char === '[') {
+        // Skip a character class, where parentheses and bars are literal.
+        for (cursor += 1; cursor < pattern.length; cursor += 1) {
+          if (pattern[cursor] === '\\') {
+            cursor += 1;
+            continue;
+          }
+          if (pattern[cursor] === ']') break;
+        }
+        continue;
+      }
+      if (char === '(') depth += 1;
+      else if (char === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          end = cursor;
+          break;
+        }
+      }
+    }
+    if (end === -1) continue;
+    const after = pattern.slice(end + 1);
+    if (!/^(?:[+*]|\{\d+(?:,\d*)?\})/.test(after)) continue;
+
+    const body = pattern.slice(index + 1, end);
+    const branches = splitTopLevel(body);
+    if (branches.length < 2) continue;
+    for (const branch of branches) {
+      for (const other of branches) {
+        if (branch === other) continue;
+        if (branch && other && branch !== other && other.startsWith(branch)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Split a group body on `|` characters that are not inside another group or class. */
+function splitTopLevel(body: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let depth = 0;
+  let inClass = false;
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body[index]!;
+    if (char === '\\') {
+      current += char + (body[index + 1] ?? '');
+      index += 1;
+      continue;
+    }
+    if (inClass) {
+      if (char === ']') inClass = false;
+      current += char;
+      continue;
+    }
+    if (char === '[') {
+      inClass = true;
+      current += char;
+      continue;
+    }
+    if (char === '(') depth += 1;
+    if (char === ')') depth -= 1;
+    if (char === '|' && depth === 0) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+  parts.push(current);
+  return parts;
 }
 
 function readRule(raw: unknown, index: number): DataRule {
@@ -283,7 +372,11 @@ function isValidDate(value: string, format: DateFormat): boolean {
     year = third;
   }
   if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
+  // `Date.UTC` maps years 0-99 to 1900-1999, so the year is set explicitly.
+  // That keeps a real date such as 0050-03-01 valid instead of shifting it.
+  const date = new Date(0);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCFullYear(year, month - 1, day);
   return (
     date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
   );

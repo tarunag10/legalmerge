@@ -126,11 +126,25 @@ describe('validateDataRules', () => {
       [{ kind: 'pattern', column: 'A', pattern: '^(a+)+$' }],
       'repeats a group',
     ],
+    [
+      'a repeated overlap pattern',
+      [{ kind: 'pattern', column: 'A', pattern: '^(a|aa)+$' }],
+      'repeats a group',
+    ],
   ];
 
   for (const [label, raw, detail] of invalidCases) {
     it(`rejects ${label}`, () => invalid(raw, detail));
   }
+
+  it('accepts a repeated group with distinct branches', () => {
+    for (const pattern of ['^(a|b)+$', '^(?:ab|cd)+$', '^[A-Z]-\\d$']) {
+      expect(validateDataRules([{ kind: 'pattern', column: 'A', pattern }])[0]).toMatchObject({
+        kind: 'pattern',
+        pattern,
+      });
+    }
+  });
 });
 
 describe('parseRuleList', () => {
@@ -257,6 +271,17 @@ describe('evaluateDataRules', () => {
         { Date: value },
       ])[0];
       expect(check?.status, `${format} ${value}`).toBe('fail');
+    }
+
+    // Years below 100 are real years when written with four digits. Date.UTC
+    // would shift 0050 to 1950 and wrongly reject the row.
+    for (const value of ['0050-03-01', '0001-01-01', '0099-12-31']) {
+      const check = evaluateDataRules(
+        [rule({ kind: 'date', column: 'Date', format: 'YYYY-MM-DD' })],
+        COLUMNS,
+        [{ Date: value }],
+      )[0];
+      expect(check?.status, value).toBe('pass');
     }
   });
 
