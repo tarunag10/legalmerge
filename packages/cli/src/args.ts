@@ -16,6 +16,7 @@ Merge options:
   --report [file]      Write merge-report.json to this file
                        (default when no file: <out>/merge-report.json)
   --help, -h           Show this help
+  --version, -v        Show the version
 
 Verify options:
   --report <file.json>  Report to check
@@ -30,10 +31,12 @@ Examples:
   legalmerge merge --template letter.docx --data clients.csv --out out
   legalmerge merge --template letter.docx --data clients.csv --out out --strict --report
   legalmerge merge --template letter.docx --data clients.csv --out out --rules rules.json
-  legalmerge verify --report out/merge-report.json --zip documents.zip`;
+  legalmerge verify --report out/merge-report.json --zip documents.zip
+  legalmerge --version`;
 
 export type CliCommand =
   | { kind: 'help' }
+  | { kind: 'version' }
   | {
       kind: 'merge';
       template: string;
@@ -66,6 +69,9 @@ export function parseCliArgs(argv: string[]): CliCommand {
 
   const command = argv[0];
   if (command === 'help' || command === '--help' || command === '-h') return { kind: 'help' };
+  if (command === 'version' || command === '--version' || command === '-v') {
+    return { kind: 'version' };
+  }
   if (command === 'verify') return parseVerifyArgs(argv);
   if (command !== 'merge') {
     throw new CliUsageError(`Unknown command "${command}". Use "merge" or "verify".`);

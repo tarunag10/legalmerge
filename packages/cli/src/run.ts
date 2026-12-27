@@ -1,5 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseDataBytes } from '../../../src/lib/data/file';
 import { rowsForMapping } from '../../../src/lib/data/mapping';
 import { AppError, toUserMessage } from '../../../src/lib/errors';
@@ -9,6 +9,7 @@ import { blockReason, buildPreflight, toReportPreflight } from '../../../src/lib
 import { REPORT_FILE_NAME } from '../../../src/lib/merge/report';
 import { verifyReportAndZip } from '../../../src/lib/merge/verify';
 import { validateDataRules, type DataRule } from '../../../src/lib/rules/rules';
+import { APP_VERSION } from '../../../src/lib/version';
 import { CliInputError, CliUsageError, parseCliArgs, USAGE, type CliCommand } from './args';
 
 export type CliIo = {
@@ -28,6 +29,41 @@ async function readInput(path: string, label: string): Promise<Uint8Array> {
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+
+/**
+ * Stop before writing when `--out` is a file or when the report path would
+ * overwrite one of the documents. Both would otherwise fail with a raw
+ * filesystem error or silently replace a generated file.
+ */
+async function checkOutputPaths(
+  outDir: string,
+  fileNames: string[],
+  reportPath: string | null,
+): Promise<void> {
+  let outIsFile = false;
+  try {
+    outIsFile = (await stat(outDir)).isFile();
+  } catch {
+    outIsFile = false;
+  }
+  if (outIsFile) {
+    throw new CliInputError(
+      `--out is a file, not a folder: ${outDir}. Choose a folder for the documents.`,
+    );
+  }
+
+  if (reportPath !== null) {
+    const reportTarget = resolve(reportPath).toLowerCase();
+    const clash = fileNames.find(
+      (fileName) => resolve(join(outDir, fileName)).toLowerCase() === reportTarget,
+    );
+    if (clash) {
+      throw new CliInputError(
+        `The report path would overwrite the document "${clash}". Choose another --report path.`,
+      );
+    }
+  }
 }
 
 async function runMerge(
@@ -102,14 +138,20 @@ async function runMerge(
     preflight: toReportPreflight(preflight),
   });
 
+  const reportPath =
+    command.report === null ? null : command.report || join(command.out, REPORT_FILE_NAME);
+  await checkOutputPaths(
+    command.out,
+    result.outputs.map((output) => output.fileName),
+    reportPath,
+  );
+
   await mkdir(command.out, { recursive: true });
   for (const output of result.outputs) {
     await writeFile(join(command.out, output.fileName), output.bytes);
   }
 
-  let reportPath: string | null = null;
-  if (command.report !== null) {
-    reportPath = command.report || join(command.out, REPORT_FILE_NAME);
+  if (reportPath) {
     await mkdir(dirname(reportPath), { recursive: true });
     await writeFile(reportPath, result.reportJson, 'utf8');
   }
@@ -185,6 +227,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
   if (command.kind === 'help') {
     io.out(USAGE);
+    return 0;
+  }
+  if (command.kind === 'version') {
+    io.out(APP_VERSION);
     return 0;
   }
 
